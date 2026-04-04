@@ -1,0 +1,2 @@
+vkbottle>=4.3
+aiosqlite>=0.19
