@@ -371,12 +371,24 @@ async def cmd_ping(message: Message) -> None:
     user_tz   = state.get_user_tz(message.from_id)
     now_local = datetime.now(tz=user_tz)
     now_utc   = datetime.now(tz=UTC)
+    now_utc   = datetime.now(tz=UTC)
+    import subprocess as _sp
+    _raw = _sp.run(["systemctl", "show", "vk_bot", "--property=ActiveEnterTimestamp"],
+                   capture_output=True, text=True).stdout.strip()
+    _since = _raw.split("=", 1)[-1].strip() if "=" in _raw else "?"
+    try:
+        _started = datetime.strptime(_since.rsplit(" ", 1)[0], "%a %Y-%m-%d %H:%M:%S")
+        _delta = now_local.replace(tzinfo=None) - _started
+        _h, _r = divmod(int(_delta.total_seconds()), 3600)
+        _up = f"{_h}\u0447 {_r // 60}\u043c"
+    except Exception:
+        _up = _since
     await message.answer("\n".join([
-        "✅ OK",
+        "\u2705  OK",
         f"Local: {now_local.strftime('%Y-%m-%d %H:%M:%S')} ({user_tz.key})",
         f"UTC:   {now_utc.strftime('%Y-%m-%d %H:%M:%S')} (UTC)",
+        f"Uptime: {_up}",
     ]))
-
 
 @bot.on.message(text=["/status", "/status@*"])
 async def cmd_status(message: Message) -> None:
