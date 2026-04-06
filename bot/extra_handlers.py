@@ -547,3 +547,154 @@ async def cmd_upd_values(message: Message) -> None:
         await message.answer("Файл значений не найден.")
     except Exception as e:
         await message.answer(f"Ошибка: {e}")
+
+
+# ─── /remind — AI-парсинг напоминания на естественном языке ───────────────────
+_REMIND_SYSTEM = (
+    "You are a date/time parser for reminders. The user writes in Russian or English.\n"
+    "Current datetime: {now}\nTimezone: {tz}\n\n"
+    "Parse the user message and return ONLY valid JSON (no markdown, no backticks):\n"
+    '{{"text": "reminder text", "year": YYYY, "month": MM, "day": DD, "hour": HH, "minute": MM}}\n\n'
+    "Rules:\n"
+    '- "text" is what to remind about, cleaned up in the same language as input\n'
+    "- If no time specified, use 09:00\n"
+    "- tomorrow/zavtra = next day\n"
+    "- cherez X chasov = add X hours to current time\n"
+    "- cherez X minut = add X minutes\n"
+    "- weekday mentioned = next occurrence\n"
+    "- vecherom/evening = 19:00, utrom/morning = 09:00, v obed/lunch = 13:00\n"
+    "- All dates must be in the future\n"
+    "- Return ONLY JSON, nothing else"
+)
+
+@bot.on.message(text=["/remind", "/remind@*"])
+async def cmd_remind_empty(message: Message) -> None:
+    if not state.rate_limiter.check(message.from_id):
+        return
+    await message.answer(
+        "Использование: /remind текст\n\n"
+        "Примеры:\n"
+        "/remind завтра в 9 позвонить маме\n"
+        "/remind через 2 часа проверить почту\n"
+        "/remind в пятницу вечером купить продукты"
+    )
+
+@bot.on.message(text=["/remind <args>", "/remind@* <args>"])
+async def cmd_remind(message: Message, args: str = "") -> None:
+    if not state.rate_limiter.check(message.from_id):
+        return
+    args = args.strip()
+    if not args:
+        await cmd_remind_empty(message)
+        return
+    _tz = state.get_user_tz(message.from_id)
+    if isinstance(_tz, str):
+        user_tz = ZoneInfo(_tz)
+        user_tz_str = _tz
+    else:
+        user_tz = _tz
+        user_tz_str = str(_tz)
+    now_local = datetime.now(tz=user_tz)
+    system = _REMIND_SYSTEM.format(
+        now=now_local.strftime("%Y-%m-%d %H:%M %A"), tz=user_tz_str
+    )
+    try:
+        raw = await groq_complete(args, system=system, max_tokens=200, temperature=0)
+        if raw.startswith("```"):
+            raw = raw.split("\n", 1)[-1].rsplit("```", 1)[0]
+        data = json.loads(raw)
+        text = data["text"]
+        dt_local = datetime(
+            year=data["year"], month=data["month"], day=data["day"],
+            hour=data["hour"], minute=data["minute"], tzinfo=user_tz
+        )
+        if dt_local <= now_local:
+            dt_local += timedelta(days=1)
+        dt_utc_ts = int(dt_local.astimezone(UTC).timestamp())
+        created = now_utc_ts()
+        rid = await state.db.add_once(
+            message.peer_id, message.from_id, text,
+            dt_utc_ts, created
+        )
+        await state.poller_wake.bump()
+        dt_display = dt_local.strftime("%d.%m.%Y %H:%M")
+        await message.answer(f"✅ Напоминание #{rid}:\n{dt_display} ({user_tz_str})\n{text}")
+    except json.JSONDecodeError:
+        await message.answer(
+            "Не удалось распознать. Попробуйте:\n"
+            "/remind завтра в 9 позвонить маме\n\n"
+            "Или используйте /rem для точного формата."
+        )
+    except Exception as e:
+        logging.exception("cmd_remind error: %r", e)
+        await message.answer(f"Ошибка: {e}")
+
+
+# ─── /note_remind — напоминание из заметки ───────────────────────────────────
+@bot.on.message(text=["/note_remind", "/note_remind@*"])
+async def cmd_note_remind_empty(message: Message) -> None:
+    if not state.rate_limiter.check(message.from_id):
+        return
+    await message.answer(
+        "Использование:\n"
+        "/note_remind 5 09:00 — завтра в 09:00\n"
+        "/note_remind 5 09:00 2026-04-01"
+    )
+
+@bot.on.message(text=["/note_remind <args>", "/note_remind@* <args>"])
+async def cmd_note_remind(message: Message, args: str = "") -> None:
+    if not state.rate_limiter.check(message.from_id):
+        return
+    parts = args.strip().split()
+    if len(parts) < 2:
+        await cmd_note_remind_empty(message)
+        return
+    try:
+        note_id = int(parts[0])
+    except ValueError:
+        await message.answer("ID должен быть числом.")
+        return
+    notes = read_json(NOTES_PATH)
+    note = next((n for n in notes if n.get("id") == note_id), None)
+    if not note:
+        await message.answer(f"Заметка #{note_id} не найдена.")
+        return
+    rem_text = " ".join(parts[1:]) + " " + note["text"]
+    # Переиспользуем cmd_rem
+    from .handlers import cmd_rem
+    message.text = f"/rem {rem_text}"
+    await cmd_rem(message, rem_text)
+
+
+# ─── /upd_del_template — удаление шаблона /upd ──────────────────────────────
+@bot.on.message(text=["/upd_del_template", "/upd_del_template@*"])
+async def cmd_upd_del_template_empty(message: Message) -> None:
+    if not state.rate_limiter.check(message.from_id):
+        return
+    await message.answer("Использование: /upd_del_template Название")
+
+@bot.on.message(text=["/upd_del_template <args>", "/upd_del_template@* <args>"])
+async def cmd_upd_del_template(message: Message, args: str = "") -> None:
+    if not state.rate_limiter.check(message.from_id):
+        return
+    name = args.strip()
+    if not name:
+        await cmd_upd_del_template_empty(message)
+        return
+    if name == "Основной":
+        await message.answer("❌ Основной шаблон нельзя удалить.")
+        return
+    from .data_files import UPD_TEMPLATES_PATH
+    try:
+        with open(UPD_TEMPLATES_PATH, encoding="utf-8") as f:
+            templates = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        templates = []
+    before = len(templates)
+    templates = [t for t in templates if t.get("name") != name]
+    if len(templates) == before:
+        await message.answer(f"Шаблон «{name}» не найден.")
+        return
+    with open(UPD_TEMPLATES_PATH, "w", encoding="utf-8") as f:
+        json.dump(templates, f, ensure_ascii=False, indent=2)
+    await message.answer(f"🗑 Шаблон «{name}» удалён.")
