@@ -134,3 +134,51 @@ async def cmd_spell(message: Message, args: str = "") -> None:
         await message.answer(f"📝 {result}")
     except RuntimeError as e:
         await message.answer(f"⚠️ AI недоступен: {e}")
+
+
+REWRITE_STYLES = {
+    "формально": "Перепиши текст в формальном деловом стиле. Верни только переписанный текст, без пояснений.",
+    "кратко":    "Перепиши текст максимально кратко, сохранив суть. Верни только переписанный текст, без пояснений.",
+    "просто":    "Перепиши текст простым понятным языком, как будто объясняешь другу. Верни только переписанный текст, без пояснений.",
+}
+
+@bot.on.message(text=["/rewrite <args>", "/rewrite@* <args>"])
+async def cmd_rewrite(message: Message, args: str = "") -> None:
+    text = args.strip()
+    if not text:
+        await message.answer("Формат: /rewrite текст")
+        return
+    import asyncio
+    async def do_style(name, prompt):
+        for attempt in range(2):
+            try:
+                result = await groq_complete(text, system=prompt)
+                return name, result
+            except Exception:
+                if attempt == 1:
+                    return name, "❌ ошибка"
+                await asyncio.sleep(1)
+    tasks = [do_style(name, prompt) for name, prompt in REWRITE_STYLES.items()]
+    results = await asyncio.gather(*tasks)
+    lines = [f"{name.capitalize()}:\n{result}" for name, result in results]
+    await message.answer("\n\n".join(lines))
+
+
+@bot.on.message(text=["/idea <args>", "/idea@* <args>"])
+async def cmd_idea(message: Message, args: str = "") -> None:
+    topic = args.strip()
+    if not topic:
+        await message.answer("Формат: /idea тема\nПример: /idea подарок другу на день рождения")
+        return
+    try:
+        result = await groq_complete(
+            topic,
+            system=(
+                "Ты генератор идей. Дай ровно 5 конкретных, практичных и разнообразных идей по теме. "
+                "Формат: нумерованный список, каждая идея — одно-два предложения. "
+                "Отвечай только по-русски, без вступлений и пояснений."
+            )
+        )
+        await message.answer(f"💡 {topic}\n\n{result}")
+    except RuntimeError as e:
+        await message.answer(f"⚠️ AI недоступен: {e}")
