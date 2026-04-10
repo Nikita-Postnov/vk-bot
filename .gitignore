@@ -8,3 +8,4 @@ venv/
 *.sqlite
 *.db
 nohup.out
+healthcheck.txt
