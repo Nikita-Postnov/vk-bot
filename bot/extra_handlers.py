@@ -449,9 +449,28 @@ async def cmd_summarize(message: Message, args: str = "") -> None:
         return
     text = args.strip()
     if not text:
-        await message.answer("Использование:\n/summarize длинный текст\nИли перешли сообщение.")
+        await message.answer("Использование:\n/summarize длинный текст\nИли /summarize https://...")
         return
-    if len(text) < 100:
+    if text.startswith("http://") or text.startswith("https://"):
+        url = text.split()[0]
+        await message.answer("⏳ Загружаю страницу...")
+        try:
+            import aiohttp, re as _re
+            headers = {"User-Agent": "Mozilla/5.0"}
+            async with aiohttp.ClientSession(headers=headers) as session:
+                async with session.get(url, timeout=aiohttp.ClientTimeout(total=15)) as resp:
+                    html = await resp.text(errors="ignore")
+            html = _re.sub(r"<(script|style)[^>]*>.*?</(script|style)>", "", html, flags=_re.S|_re.I)
+            text = _re.sub(r"<[^>]+>", " ", html)
+            text = _re.sub(r"[ \t]{2,}", " ", text)
+            text = _re.sub(r"\n{3,}", "\n\n", text).strip()[:6000]
+            if len(text) < 100:
+                await message.answer("❌ Не удалось извлечь текст со страницы.")
+                return
+        except Exception as e:
+            await message.answer(f"❌ Ошибка загрузки: {e}")
+            return
+    elif len(text) < 100:
         await message.answer("Текст слишком короткий для резюме.")
         return
     prompt = (
@@ -460,7 +479,8 @@ async def cmd_summarize(message: Message, args: str = "") -> None:
     )
     try:
         answer = await groq_complete(prompt)
-        await message.answer(f"📝 Резюме:\n\n{answer[:4000]}")
+        orig_len = len(text)
+        await message.answer(f"📝 Резюме ({orig_len} → {len(answer)} симв.):\n\n{answer[:4000]}")
     except Exception as e:
         await message.answer(f"Ошибка: {e}")
 
