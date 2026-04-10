@@ -54,6 +54,25 @@ def _extract_tags(text: str) -> list[str]:
     return re.findall(r"#(\w+)", text)
 
 
+
+async def _ai_suggest_tags(text: str) -> list[str]:
+    """Предлагает теги через Groq (proxychains) если пользователь не указал их сам."""
+    try:
+        from .ai_client import groq_complete
+        system = (
+            "Придумай 1-3 коротких тега на русском языке для заметки. "
+            "Теги — одно слово, строчными буквами, без #. "
+            "Верни ТОЛЬКО теги через запятую, без пояснений. "
+            "Пример: работа, задача, срочно"
+        )
+        raw = await groq_complete(text[:500], system=system, max_tokens=30, temperature=0.3)
+        tags = [t.strip().lower().replace("#", "").replace(" ", "_")
+                for t in raw.split(",") if t.strip()]
+        return [t for t in tags if t and len(t) <= 30][:3]
+    except Exception as _e:
+        log.warning("_ai_suggest_tags error: %r", _e)
+        return []
+
 # ── /note <текст> ────────────────────────────────────────
 
 @bot.on.message(text=["/note <args>", "/note@* <args>"])
@@ -65,15 +84,40 @@ async def cmd_note(message: Message, args: str = "") -> None:
     key = resolve_user_key(message.from_id)
     notes = _load(key)
     nid = _next_id(notes)
+    tags = _extract_tags(text)
     notes.append({
         "id": nid,
         "text": text,
-        "tags": _extract_tags(text),
+        "tags": tags,
         "pinned": False,
         "ts": int(_time.time()),
     })
     _save(key, notes)
-    await message.answer(f"📝 Заметка #{nid} сохранена.")
+    if tags:
+        tags_str = " ".join(f"#{t}" for t in tags)
+        await message.answer(f"📝 Заметка #{nid} сохранена.\nТеги: {tags_str}")
+    else:
+        sent_text = f"📝 Заметка #{nid} сохранена.\nТеги: определяю..."
+        await message.answer(sent_text)
+        ai_tags = await _ai_suggest_tags(text)
+        if ai_tags:
+            notes2 = _load(key)
+            for n in notes2:
+                if n["id"] == nid:
+                    n["tags"] = ai_tags
+                    break
+            _save(key, notes2)
+            tags_str = " ".join(f"#{t}" for t in ai_tags)
+            import random
+            try:
+                await bot.api.messages.send(
+                    peer_id=message.peer_id,
+                    message=f"📝 Заметка #{nid}: теги — {tags_str} ✨",
+                    random_id=random.randint(0, 2**31),
+                )
+            except Exception as _e:
+                log.exception("autotag send error: %r", _e)
+                await message.answer(f"📝 Заметка #{nid}: теги — {tags_str} ✨")
 
 
 # ── /notes ────────────────────────────────────────────────

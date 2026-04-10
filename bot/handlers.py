@@ -268,6 +268,15 @@ async def cmd_help(message: Message) -> None:
         "/rewrite текст — переписать формально/кратко/просто\n"
         "/idea тема — 5 идей по теме\n"
         "\n"
+        "━━━ QA / Тест-дизайн ━━━\n"
+        "/pairwise — pairwise-комбинации\n"
+        "/bva Поле: 18..60 — граничные значения\n"
+        "/equiv Поле: 18..60 — классы эквивалентности\n"
+        "/testdata Поле: email — тестовые данные (AI)\n"
+        "/bug описание — баг-репорт (AI)\n"
+        "/rewrite текст — переписать формально/кратко/просто\n"
+        "/idea тема — 5 идей по теме\n"
+        "\n"
         "━━━ Голосовые ━━━\n"
         "Голосовое — распознаётся и отвечает AI\n"
         "· \"напомни...\" — создаст напоминание\n"
@@ -1245,6 +1254,24 @@ async def on_quick_select(message: Message) -> None:
     await message.answer(f"\u26a1 Напоминание {label}.\n\nНапиши текст напоминания:")
 
 
+@bot.on.message()
+async def on_qa_multiline(message: Message) -> None:
+    """Перехватывает многострочные QA-команды."""
+    txt = (message.text or "").strip()
+    if "\n" not in txt:
+        return
+    fl = txt.split("\n")[0].strip().lower()
+    from bot.gpt_handlers import cmd_bva, cmd_equiv, cmd_testdata, cmd_bug
+    if fl == "/bva":
+        await cmd_bva(message)
+    elif fl == "/equiv":
+        await cmd_equiv(message)
+    elif fl == "/testdata":
+        await cmd_testdata(message)
+    elif fl == "/bug":
+        await cmd_bug(message)
+
+
 @bot.on.message(text="<text>")
 async def on_quick_text_catch(message: Message, text: str = "") -> None:
     """Если есть pending quick — создаём напоминание."""
@@ -1252,6 +1279,22 @@ async def on_quick_text_catch(message: Message, text: str = "") -> None:
     pending = _quick_pending.get(user_id)
     if not pending:
         return
+    # Многострочные QA-команды
+    if "\n" in (text or ""):
+        from bot.gpt_handlers import cmd_bva, cmd_equiv, cmd_testdata, cmd_bug
+        _fl = text.split("\n")[0].strip().split()[0].lower() if text else ""
+        if _fl == "/bva":
+            await cmd_bva(message)
+            return
+        elif _fl == "/equiv":
+            await cmd_equiv(message)
+            return
+        elif _fl == "/testdata":
+            await cmd_testdata(message)
+            return
+        elif _fl == "/bug":
+            await cmd_bug(message)
+            return
     if not text or text.startswith("/"):
         return
     # Timeout 5 min
@@ -1281,6 +1324,19 @@ async def on_text(message: Message) -> None:
     user_id    = message.from_id
     text_value = (message.text or "").strip()
 
+    # Многострочные QA-команды
+    from bot.gpt_handlers import cmd_bva, cmd_equiv, cmd_testdata, cmd_bug
+    _first_line = text_value.split("\n")[0].strip().split()[0].lower() if text_value else ""
+    if "\n" in text_value and _first_line in ("/bva", "/equiv", "/testdata", "/bug"):
+        if _first_line == "/bva":
+            await cmd_bva(message)
+        elif _first_line == "/equiv":
+            await cmd_equiv(message)
+        elif _first_line == "/testdata":
+            await cmd_testdata(message)
+        elif _first_line == "/bug":
+            await cmd_bug(message)
+        return
     # Пропускаем команды — их обработают выше
     if text_value.startswith("/"):
         return
