@@ -130,6 +130,12 @@ async def poller_loop() -> None:
                 await _birthday_check()
             except Exception as e:
                 log.debug("birthday check error: %r", e)
+            # Healthcheck
+            try:
+                from pathlib import Path as _P
+                _P("/root/vk_bot/healthcheck.txt").write_text(str(int(__import__("time").time())))
+            except Exception:
+                pass
 
         except asyncio.CancelledError:
             log.info("poller_loop cancelled — exiting.")
