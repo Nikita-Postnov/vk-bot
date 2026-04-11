@@ -1254,30 +1254,21 @@ async def on_quick_select(message: Message) -> None:
     await message.answer(f"\u26a1 Напоминание {label}.\n\nНапиши текст напоминания:")
 
 
-@bot.on.message()
-async def on_qa_multiline(message: Message) -> None:
-    """Перехватывает многострочные QA-команды."""
-    txt = (message.text or "").strip()
-    if "\n" not in txt:
-        return
-    fl = txt.split("\n")[0].strip().lower()
-    from bot.gpt_handlers import cmd_bva, cmd_equiv, cmd_testdata, cmd_bug
-    if fl == "/bva":
-        await cmd_bva(message)
-    elif fl == "/equiv":
-        await cmd_equiv(message)
-    elif fl == "/testdata":
-        await cmd_testdata(message)
-    elif fl == "/bug":
-        await cmd_bug(message)
+# on_qa_multiline removed — логика в on_quick_text_catch
 
 
 @bot.on.message(text="<text>")
 async def on_quick_text_catch(message: Message, text: str = "") -> None:
     """Если есть pending quick — создаём напоминание."""
+    import logging as _lg
+    _lg.getLogger("on_quick_text_catch").info("CALLED | from_id=%s text=%r", message.from_id, (message.text or "")[:50])
     user_id = message.from_id
     pending = _quick_pending.get(user_id)
     if not pending:
+        # Нет pending — умный catchall
+        text_value = (message.text or "").strip()
+        if text_value and not text_value.startswith("/"):
+            await _smart_catchall(message, user_id, text_value)
         return
     # Многострочные QA-команды
     if "\n" in (text or ""):
@@ -1319,6 +1310,94 @@ async def on_quick_text_catch(message: Message, text: str = "") -> None:
 
 
 @bot.on.message()
+
+async def _smart_catchall(message, user_id: int, text: str) -> None:
+    """AI классификация: note/reminder/todo."""
+    import logging
+    _log = logging.getLogger("smart_catchall")
+    _log.info("smart_catchall called | user=%s text=%r", user_id, text[:50])
+    import json as _json
+    from pathlib import Path as _P
+
+    key_path = _P("/root/telegram_bot/Data/groq_key.txt")
+    try:
+        key = key_path.read_text(encoding="utf-8").strip()
+    except Exception:
+        return
+
+    prompt = (
+        'Определи тип сообщения. Ответь ТОЛЬКО JSON без пояснений.\n'
+        'Правила:\n'
+        '- "reminder" — есть время/дата/дедлайн ("напомни", "завтра", "через", "утром")\n'
+        '- "todo" — задача/действие без времени ("купить", "сделать", "позвонить")\n'
+        '- "note" — всё остальное\n'
+        f'Текст: "{text}"\n'
+        'Формат: {"type": "note|reminder|todo", "text": "оригинал"}'
+    )
+
+    msg_type = "note"
+    try:
+        _log.info("classifying text...")
+        from groq import AsyncGroq
+        client = AsyncGroq(api_key=key)
+        resp = await client.chat.completions.create(
+            model="llama-3.3-70b-versatile",
+            messages=[{"role": "user", "content": prompt}],
+            max_tokens=150, temperature=0.0,
+        )
+        raw = resp.choices[0].message.content.strip().strip("`")
+        if raw.startswith("json"):
+            raw = raw[4:].strip()
+        result = _json.loads(raw)
+        if result.get("type") in ("note", "reminder", "todo"):
+            msg_type = result["type"]
+    except Exception as _e:
+        _log.error("classify error: %r", _e)
+
+    _log.info("classified as: %s", msg_type)
+    if msg_type == "reminder":
+        try:
+            from bot.extra_handlers import cmd_remind
+            await cmd_remind(message, text)
+        except Exception:
+            await _save_vk_note(message, user_id, text)
+    elif msg_type == "todo":
+        try:
+            from bot.todo_handlers import cmd_todo_add
+            await cmd_todo_add(message, text)
+        except Exception:
+            await _save_vk_note(message, user_id, text)
+    else:
+        await _save_vk_note(message, user_id, text)
+
+
+async def _save_vk_note(message, user_id: int, text: str) -> None:
+    """Сохранить как заметку."""
+    import json as _json
+    from pathlib import Path as _P
+    from datetime import datetime
+
+    notes_path = _P("/root/telegram_bot/Data/notes.json")
+    try:
+        notes = _json.loads(notes_path.read_text(encoding="utf-8"))
+    except Exception:
+        notes = []
+
+    existing_ids = [n.get("id", 0) for n in notes if isinstance(n.get("id"), int)]
+    new_id = max(existing_ids, default=0) + 1
+    notes.append({
+        "id": new_id,
+        "text": text,
+        "created_at": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
+        "tags": [],
+        "pinned": False,
+        "source": "vk_auto",
+    })
+    notes_path.write_text(_json.dumps(notes, ensure_ascii=False, indent=2), encoding="utf-8")
+    preview = text[:60] + ("…" if len(text) > 60 else "")
+    await message.answer(f"📝 Заметка:\n{preview}")
+
+
 async def on_text(message: Message) -> None:
     """Обрабатывает ответные сообщения при ожидании ввода (edit / snooze)."""
     user_id    = message.from_id
