@@ -84,7 +84,8 @@ async def _build_digest(user_id: int) -> str:
         lines.append("")
 
     # Ближайшие дни рождения
-    bdays = read_json(BIRTHDAYS_PATH).get(user_key, [])
+    _bdata = read_json(BIRTHDAYS_PATH)
+    bdays = _bdata if isinstance(_bdata, list) else _bdata.get(user_key, [])
     import re
     upcoming = []
     for b in bdays:

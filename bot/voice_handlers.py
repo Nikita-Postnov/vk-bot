@@ -32,6 +32,29 @@ VOICE_TRIGGERS: dict[str, str] = {
     "запиши": "note",
     "записать": "note",
     "погода": "weather",
+    "дайджест": "digest",
+    "digest": "digest",
+    "список напоминаний": "list",
+    "покажи напоминания": "list",
+    "ближайшие напоминания": "next",
+    "план на сегодня": "today_plan",
+    "покажи задачи": "todo",
+    "мои задачи": "todo",
+    "список задач": "todo",
+    "добавь задачу": "todo_add",
+    "новая задача": "todo_add",
+    "покажи заметки": "notes",
+    "мои заметки": "notes",
+    "удали заметку": "note_del",
+    "удали напоминание": "del",
+    "удали задачу": "todo_del",
+    "статус": "server",
+    "сервер": "server",
+    "переведи": "translate",
+    "перевод": "translate",
+    "перепиши": "rewrite",
+    "курс": "rate",
+    "курсы": "rate",
 }
 
 
@@ -64,6 +87,7 @@ async def _transcribe_ogg(ogg_path: str) -> str | None:
         "-F", "model=whisper-large-v3",
         "-F", "language=ru",
         "-F", "response_format=json",
+        "-F", "prompt=напомни, заметка, дайджест, погода, список, удали, задачи, статус, переведи, перепиши",
         "--max-time", "30",
     ]
     try:
@@ -85,7 +109,7 @@ async def _transcribe_ogg(ogg_path: str) -> str | None:
 
 def _find_trigger(text: str) -> tuple[str | None, str]:
     """Найти триггер в начале текста. Возвращает (команда, остаток)."""
-    lower = text.lower().strip()
+    lower = text.lower().strip().strip(".-– ")
     for trigger, cmd in VOICE_TRIGGERS.items():
         if lower.startswith(trigger):
             rest = text[len(trigger):].strip().lstrip(",").lstrip(":").strip()
@@ -178,16 +202,66 @@ async def on_voice(message: Message) -> None:
                 else:
                     await message.answer("Не удалось распознать время в голосовом.")
 
-        elif cmd is None:
-            # Нет триггера — отправляем в AI
-            from .ai_client import groq_complete
-            from .format_adapter import split_message as _split
+        elif cmd == "digest":
+            log.info("VOICE DIGEST TRIGGERED")
             try:
-                result = await groq_complete(text, system="Ты полезный ассистент. Отвечай кратко по-русски.")
-                for part in _split(result):
-                    await message.answer(part)
-            except RuntimeError as e:
-                await message.answer(f"⚠️ AI недоступен: {e}")
+                from .digest_handlers import _build_digest
+                from .format_adapter import split_message as _split
+                _dtext = await _build_digest(message.from_id)
+                log.info("digest built: %s", _dtext[:80])
+                for _part in _split(_dtext):
+                    await message.answer(_part)
+            except Exception as _e:
+                log.error("voice digest error: %r", _e)
+                await message.answer(f"⚠️ Ошибка дайджеста: {_e}")
+            return
+        elif cmd is None:
+            # Умный catchall: AI классификация
+            import json as _json2
+            from pathlib import Path as _P2
+            classify_type = "note"
+            try:
+                _key = _P2("/root/telegram_bot/Data/groq_key.txt").read_text("utf-8").strip()
+                _prompt = (
+                    'Определи тип. Ответь ТОЛЬКО JSON.\n'
+                    '"reminder" — время/дата. "todo" — задача без времени. "note" — остальное.\n'
+                    f'Текст: "{text}"\n'
+                    '{{"type": "note|reminder|todo"}}'
+                )
+                from groq import AsyncGroq
+                _client = AsyncGroq(api_key=_key)
+                _resp = await _client.chat.completions.create(
+                    model="llama-3.3-70b-versatile",
+                    messages=[{"role": "user", "content": _prompt}],
+                    max_tokens=100, temperature=0.0,
+                )
+                _raw = _resp.choices[0].message.content.strip().strip("`")
+                if _raw.startswith("json"): _raw = _raw[4:].strip()
+                _res = _json2.loads(_raw)
+                if _res.get("type") in ("note", "reminder", "todo"):
+                    classify_type = _res["type"]
+            except Exception:
+                pass
+
+            if classify_type == "reminder":
+                from .extra_handlers import cmd_remind
+                await cmd_remind(message, text)
+            elif classify_type == "todo":
+                from .todo_handlers import cmd_todo_add
+                await cmd_todo_add(message, text)
+            else:
+                # Сохранить как заметку
+                from .data_files import NOTES_PATH, read_json, write_json, resolve_user_key
+                import time as _t
+                import re as _re2
+                _key2 = resolve_user_key(message.from_id)
+                _data = read_json(NOTES_PATH)
+                _notes = _data if isinstance(_data, list) else _data.get(_key2, [])
+                _nid = max((n.get("id", 0) for n in _notes), default=0) + 1
+                _notes.append({"id": _nid, "text": text, "tags": _re2.findall(r"#(\w+)", text), "pinned": False, "ts": int(_t.time())})
+                if isinstance(_data, list): write_json(NOTES_PATH, _notes)
+                else: _data[_key2] = _notes; write_json(NOTES_PATH, _data)
+                await message.answer(f"📝 Заметка #{_nid} (голосовое):\n{text[:60]}")
             return
 
         elif cmd == "weather":
