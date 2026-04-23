@@ -25,36 +25,142 @@ log = logging.getLogger(__name__)
 _WHISPER_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 
 VOICE_TRIGGERS: dict[str, str] = {
+    # Напоминания
     "напомни": "rem",
     "напомнить": "rem",
     "напоминание": "rem",
+    "не забудь": "rem",
+    "скажи мне": "rem",
+    "напомнишь": "rem",
+    "список напоминаний": "list",
+    "покажи напоминания": "list",
+    "все напоминания": "list_all",
+    "ближайшие напоминания": "next",
+    "план на сегодня": "today_plan",
+    "план на неделю": "week",
+    "удали напоминание": "del",
+    "удалить напоминание": "del",
+    # Заметки
     "заметка": "note",
     "запиши": "note",
     "записать": "note",
-    "погода": "weather",
-    "дайджест": "digest",
-    "digest": "digest",
-    "список напоминаний": "list",
-    "покажи напоминания": "list",
-    "ближайшие напоминания": "next",
-    "план на сегодня": "today_plan",
+    "запомни": "note",
+    "сохрани": "note",
+    "покажи заметки": "notes",
+    "мои заметки": "notes",
+    "все заметки": "notes",
+    "удали заметку": "note_del",
+    "удалить заметку": "note_del",
+    "найди заметку": "note_find",
+    # Задачи
     "покажи задачи": "todo",
     "мои задачи": "todo",
     "список задач": "todo",
     "добавь задачу": "todo_add",
     "новая задача": "todo_add",
-    "покажи заметки": "notes",
-    "мои заметки": "notes",
-    "удали заметку": "note_del",
-    "удали напоминание": "del",
     "удали задачу": "todo_del",
-    "статус": "server",
-    "сервер": "server",
+    "выполни задачу": "todo_done",
+    "задача готова": "todo_done",
+    "выполнено": "todo_done",
+    "готово": "todo_done",
+    # Погода, курсы, дайджест
+    "погода": "weather",
+    "дайджест": "digest",
+    "digest": "digest",
+    "курс": "rate",
+    "курсы": "rate",
+    "конвертируй": "exchange",
+    "обменяй": "exchange",
+    # AI
     "переведи": "translate",
     "перевод": "translate",
     "перепиши": "rewrite",
-    "курс": "rate",
-    "курсы": "rate",
+    "переписать": "rewrite",
+    "резюме": "summarize",
+    "суммаризируй": "summarize",
+    "спроси": "ask",
+    # Утилиты
+    "таймер": "timer",
+    "поставь таймер": "timer",
+    "засеки": "timer",
+    "рассчитай": "calc",
+    "посчитай": "calc",
+    "вычисли": "calc",
+    "случайный выбор": "random",
+    "выбери случайно": "random",
+    # Голос и медиа
+    "озвучь": "tts",
+    "скажи голосом": "tts",
+    "произнеси": "tts",
+    "сгенерируй код": "code",
+    "напиши код": "code",
+    "сгенерируй картинку": "photo_edit",
+    "нарисуй": "photo_edit",
+    "нарисую": "photo_edit",
+    "рисуй": "photo_edit",
+    "на рисуй": "photo_edit",
+    "на рисую": "photo_edit",
+    # Дни рождения
+    "день рождения": "birthday_add",
+    "дни рождения": "birthdays",
+    "все дни рождения": "birthdays",
+    # Словарь
+    "словарь": "words",
+    "мои слова": "words",
+    "новое слово": "word",
+    "добавь слово": "word",
+    # Система
+    "статус": "server",
+    "сервер": "server",
+    "статистика": "stats",
+    "uptime": "uptime",
+    "аптайм": "uptime",
+    "бэкап": "backup",
+    "сделай бэкап": "backup",
+    # Тихие часы
+    "тихие часы": "quieton",
+    "включи тихие часы": "quieton",
+    "отключи тихие часы": "quietoff",
+}
+
+
+# Маппинг команд голосового диспетчера → (модуль, функция)
+COMMAND_MAP: dict[str, tuple[str, str]] = {
+    "list": ("bot.handlers", "cmd_list"),
+    "list_all": ("bot.handlers", "cmd_list_all"),
+    "next": ("bot.extra_handlers", "cmd_next_all"),
+    "today_plan": ("bot.extra_handlers", "cmd_today_plan"),
+    "week": ("bot.extra_handlers", "cmd_week"),
+    "del": ("bot.handlers", "cmd_del"),
+    "notes": ("bot.notes_handlers", "cmd_notes"),
+    "note_del": ("bot.notes_handlers", "cmd_note_del"),
+    "note_find": ("bot.notes_handlers", "cmd_note_find"),
+    "todo": ("bot.todo_handlers", "cmd_todo"),
+    "todo_add": ("bot.todo_handlers", "cmd_todo_add"),
+    "todo_del": ("bot.todo_handlers", "cmd_todo_del"),
+    "todo_done": ("bot.todo_handlers", "cmd_todo_done"),
+    "rate": ("bot.info_handlers", "cmd_rate"),
+    "exchange": ("bot.extra_handlers", "cmd_exchange"),
+    "translate": ("bot.gpt_handlers", "cmd_translate"),
+    "rewrite": ("bot.extra_handlers", "cmd_rewrite"),
+    "summarize": ("bot.extra_handlers", "cmd_summarize"),
+    "ask": ("bot.extra_handlers", "cmd_ask"),
+    "timer": ("bot.extra_handlers", "cmd_timer"),
+    "calc": ("bot.extra_handlers", "cmd_calc"),
+    "random": ("bot.extra_handlers", "cmd_random"),
+    "tts": ("bot.tts_handlers", "cmd_tts"),
+    "code": ("bot.tts_handlers", "cmd_code"),
+    "photo_edit": ("bot.tts_handlers", "cmd_photo_edit"),
+    "birthday_add": ("bot.birthday_handlers", "cmd_birthday_add"),
+    "birthdays": ("bot.birthday_handlers", "cmd_birthdays"),
+    "words": ("bot.word_handlers", "cmd_words"),
+    "word": ("bot.word_handlers", "cmd_word"),
+    "server": ("bot.system_handlers", "cmd_server"),
+    "stats": ("bot.extra_handlers", "cmd_stats"),
+    "uptime": ("bot.extra_handlers", "cmd_uptime"),
+    "backup": ("bot.system_handlers", "cmd_backup"),
+    "quieton": ("bot.extra_handlers", "cmd_quieton"),
+    "quietoff": ("bot.extra_handlers", "cmd_quietoff"),
 }
 
 
@@ -214,6 +320,30 @@ async def on_voice(message: Message) -> None:
             except Exception as _e:
                 log.error("voice digest error: %r", _e)
                 await message.answer(f"⚠️ Ошибка дайджеста: {_e}")
+            return
+        elif cmd in COMMAND_MAP:
+            # Универсальный диспетчер: определяет сигнатуру через inspect
+            mod_name, fn_name = COMMAND_MAP[cmd]
+            try:
+                import importlib, inspect
+                mod = importlib.import_module(mod_name)
+                fn = getattr(mod, fn_name, None)
+                if fn:
+                    sig = inspect.signature(fn)
+                    params = list(sig.parameters.keys())
+                    if len(params) >= 2:
+                        await fn(message, rest)
+                    else:
+                        # Хендлер принимает только message — сохраним rest в message.text
+                        if rest:
+                            message.text = f"/{cmd} {rest}"
+                        await fn(message)
+                else:
+                    log.warning("voice dispatcher: %s.%s not found", mod_name, fn_name)
+                    await message.answer(f"⚠️ Обработчик {cmd} не найден")
+            except Exception as e:
+                log.exception("voice dispatcher error (%s): %r", cmd, e)
+                await message.answer(f"⚠️ Ошибка: {e}")
             return
         elif cmd is None:
             # Умный catchall: AI классификация
