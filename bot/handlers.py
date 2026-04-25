@@ -684,8 +684,26 @@ async def cmd_rem(message: Message, args: str = "") -> None:
 
     next_utc = int(dt_local.astimezone(UTC).timestamp())
     if next_utc <= now_utc_ts():
-        await message.answer("Указанное время уже прошло.")
-        return
+        # Возможно "2 часа дня" → 02:00 (прошлое) — пробуем AI
+        try:
+            from .ai_client import ai_parse_reminder
+            await message.answer("⏳ Уточняю время через AI...")
+            ai_res = await asyncio.wait_for(ai_parse_reminder(args.strip(), user_tz.key), timeout=18)
+            if ai_res and "datetime_str" in ai_res and "text" in ai_res:
+                from datetime import datetime as _dt
+                dt_local = _dt.strptime(ai_res["datetime_str"], "%Y-%m-%d %H:%M").replace(tzinfo=user_tz)
+                text = ai_res["text"]
+                next_utc = int(dt_local.astimezone(UTC).timestamp())
+                if next_utc <= now_utc_ts():
+                    await message.answer("Указанное время уже прошло.")
+                    return
+            else:
+                await message.answer("Указанное время уже прошло.")
+                return
+        except Exception as _e:
+            log.warning("ai fallback for past-time failed: %r", _e)
+            await message.answer("Указанное время уже прошло.")
+            return
 
     rid = await state.db.add_once(peer_id, user_id, text, next_utc, created)
     from .undo import record as _undo_rec

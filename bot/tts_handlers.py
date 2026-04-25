@@ -39,6 +39,41 @@ async def _tts(text: str) -> str | None:
         return None
 
 @bot.on.message(text=["/tts <args>", "/tts@* <args>"])
+async def _tts_to_attachment(text: str, message) -> str | None:
+    """Озвучивает текст через edge-tts, загружает в VK, возвращает attachment string."""
+    import json, asyncio, os as _os
+    path = await _tts(text)
+    if not path:
+        return None
+    try:
+        server = await message.ctx_api.request(
+            "docs.getMessagesUploadServer",
+            {"type": "audio_message", "peer_id": message.peer_id}
+        )
+        upload_url = server["response"]["upload_url"]
+        cmd = [
+            "proxychains4", "-q", "curl", "-s",
+            "-X", "POST", upload_url,
+            "-F", f"file=@{path};type=audio/mpeg",
+            "--max-time", "30",
+        ]
+        proc = await asyncio.create_subprocess_exec(
+            *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+        )
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=35)
+        upload_data = json.loads(stdout.decode())
+        saved = await message.ctx_api.request(
+            "docs.save",
+            {"file": upload_data["file"], "title": "voice.mp3"}
+        )
+        doc = saved["response"]
+        doc_type = doc["type"]
+        return f"doc{doc[doc_type]['owner_id']}_{doc[doc_type]['id']}"
+    finally:
+        try: _os.unlink(path)
+        except: pass
+
+
 async def cmd_tts(message: Message, args: str = "") -> None:
     if not state.rate_limiter.check(message.from_id):
         return
