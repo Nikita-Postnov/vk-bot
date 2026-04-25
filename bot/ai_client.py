@@ -52,31 +52,26 @@ async def groq_complete(
         "--max-time", "30",
     ]
 
-    for attempt in range(2):
-        try:
-            proc = await asyncio.create_subprocess_exec(
-                *cmd,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=35)
-            raw = stdout.decode("utf-8", errors="replace").strip()
-            if not raw:
-                log.warning("Groq empty response | attempt=%d | stderr=%s", attempt, stderr.decode()[:200])
-                if attempt == 0:
-                    continue
-                raise RuntimeError("Groq API returned empty response")
-            data = json.loads(raw)
-            if "error" in data:
-                raise RuntimeError(f"Groq API: {data['error'].get('message', data['error'])}")
-            return data["choices"][0]["message"]["content"].strip()
-        except (json.JSONDecodeError, KeyError, asyncio.TimeoutError) as e:
-            log.warning("Groq request failed | attempt=%d | %r", attempt, e)
-            if attempt == 0:
-                continue
-            raise RuntimeError(f"Groq API error: {e}")
-
-    raise RuntimeError("Groq API failed after retries")
+    async def _do_request():
+        proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=35)
+        raw = stdout.decode("utf-8", errors="replace").strip()
+        if not raw:
+            raise RuntimeError(f"Groq API returned empty response | stderr={stderr.decode()[:200]}")
+        data = json.loads(raw)
+        if "error" in data:
+            raise RuntimeError(f"Groq API: {data['error'].get('message', data['error'])}")
+        return data["choices"][0]["message"]["content"].strip()
+    from .net_utils import GROQ_BREAKER, retry_with_backoff
+    return await GROQ_BREAKER.call(
+        retry_with_backoff, _do_request,
+        max_attempts=3, base_delay=1.0, max_delay=10.0,
+        exceptions=(json.JSONDecodeError, KeyError, asyncio.TimeoutError, RuntimeError),
+    )
 
 
 async def ai_parse_reminder(user_text: str, user_tz_name: str) -> Optional[dict]:
