@@ -1488,3 +1488,16 @@ async def on_text(message: Message) -> None:
             await message.answer("Не удалось отложить — напоминание не найдено.")
         return
 
+# ─── Smart commands (AI-driven delete/edit) ───
+from .voice_smart_handlers import cmd_smart_del as _cmd_smart_del, cmd_smart_edit as _cmd_smart_edit
+
+
+@bot.on.message(text=["/smart_del <args>", "/smart_del@* <args>"])
+async def smart_del_handler(message, args: str = ""):
+    await _cmd_smart_del(message, args)
+
+
+@bot.on.message(text=["/smart_edit <args>", "/smart_edit@* <args>"])
+async def smart_edit_handler(message, args: str = ""):
+    await _cmd_smart_edit(message, args)
+
