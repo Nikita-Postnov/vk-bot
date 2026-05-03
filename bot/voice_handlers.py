@@ -147,6 +147,8 @@ COMMAND_MAP: dict[str, tuple[str, str]] = {
     "ask": ("bot.extra_handlers", "cmd_ask"),
     "timer": ("bot.extra_handlers", "cmd_timer"),
     "calc": ("bot.extra_handlers", "cmd_calc"),
+    "smart_del": ("bot.voice_smart_handlers", "cmd_smart_del"),
+    "smart_edit": ("bot.voice_smart_handlers", "cmd_smart_edit"),
     "random": ("bot.extra_handlers", "cmd_random"),
     "tts": ("bot.tts_handlers", "cmd_tts"),
     "code": ("bot.tts_handlers", "cmd_code"),
@@ -346,7 +348,92 @@ async def on_voice(message: Message) -> None:
                 await message.answer(f"⚠️ Ошибка: {e}")
             return
         elif cmd is None:
-            # Умный catchall: AI классификация
+            # ─── AI-роутер v2: определяет команду из любой фразы ───
+            try:
+                from .voice_ai_router import ai_route_command
+                ai_cmds = await ai_route_command(text)
+                if ai_cmds:
+                    log.info("VOICE | AI route | %s", ai_cmds)
+                    await message.answer(f"⚡ AI определил: {' | '.join(ai_cmds)}")
+                    # Выполняем команды по очереди через COMMAND_MAP
+                    import importlib, inspect
+                    for ai_cmd in ai_cmds:
+                        try:
+                            parts = ai_cmd.split(None, 1)
+                            cmd_name = parts[0].lstrip("/")
+                            cmd_args = parts[1] if len(parts) > 1 else ""
+                            # Спец-кейсы: rem обрабатывается отдельно (требует парсинга времени)
+                            if cmd_name == "rem" and cmd_args:
+                                # Имитация уже существующего блока rem
+                                from .parsers import parse_natural_when_and_text
+                                from .models import UTC
+                                from .utils import now_utc_ts
+                                user_tz = state.get_user_tz(message.from_id)
+                                try:
+                                    dt_local, reminder_text = parse_natural_when_and_text(
+                                        cmd_args.split(), default_text="", require_text=True, user_tz=user_tz,
+                                    )
+                                    next_utc = int(dt_local.astimezone(UTC).timestamp())
+                                    if next_utc <= now_utc_ts():
+                                        raise ValueError("past time")
+                                    rid = await state.db.add_once(
+                                        message.peer_id, message.from_id, reminder_text, next_utc, now_utc_ts(),
+                                    )
+                                    await state.poller_wake.bump()
+                                    await message.answer(f"✅ Напоминание #{rid} создано.\nСработает: {dt_local.strftime('%Y-%m-%d %H:%M')}")
+                                except (ValueError, KeyError):
+                                    from .ai_client import ai_parse_reminder
+                                    result = await ai_parse_reminder(cmd_args, str(user_tz))
+                                    if result:
+                                        from datetime import datetime as dt
+                                        dt_parsed = dt.fromisoformat(result["datetime_str"])
+                                        if dt_parsed.tzinfo is None:
+                                            dt_parsed = dt_parsed.replace(tzinfo=user_tz)
+                                        next_utc = int(dt_parsed.astimezone(UTC).timestamp())
+                                        rid = await state.db.add_once(
+                                            message.peer_id, message.from_id, result["text"], next_utc, now_utc_ts(),
+                                        )
+                                        await state.poller_wake.bump()
+                                        await message.answer(f"✅ Напоминание #{rid}.\n{dt_parsed.strftime('%Y-%m-%d %H:%M')}")
+                                continue
+                            # Стандартные команды через COMMAND_MAP
+                            if cmd_name in COMMAND_MAP:
+                                mod_name, fn_name = COMMAND_MAP[cmd_name]
+                                mod = importlib.import_module(mod_name)
+                                fn = getattr(mod, fn_name, None)
+                                if fn is None:
+                                    log.warning("ai_route: %s.%s not found", mod_name, fn_name)
+                                    continue
+                                # Эмулируем сообщение с args
+                                sig = inspect.signature(fn)
+                                params = list(sig.parameters.keys())
+                                # Подменяем text сообщения чтобы handler получил cmd_args
+                                original_text = message.text
+                                try:
+                                    message.text = f"/{cmd_name} {cmd_args}".strip()
+                                except Exception:
+                                    pass
+                                try:
+                                    if "args" in params:
+                                        await fn(message, cmd_args)
+                                    else:
+                                        await fn(message)
+                                except Exception as ex:
+                                    log.error("ai_route exec %s error: %r", cmd_name, ex)
+                                finally:
+                                    try:
+                                        message.text = original_text
+                                    except Exception:
+                                        pass
+                            else:
+                                log.warning("ai_route: cmd %r not in COMMAND_MAP", cmd_name)
+                        except Exception as ex:
+                            log.exception("ai_route cmd %r error: %r", ai_cmd, ex)
+                    return
+            except Exception as e:
+                log.warning("ai_route fallback error: %r", e)
+
+            # ─── Старый умный catchall: AI классификация ───
             import json as _json2
             from pathlib import Path as _P2
             classify_type = "note"
