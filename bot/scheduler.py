@@ -13,6 +13,8 @@ bot/scheduler.py — фоновый цикл планировщика: отпр�
 from __future__ import annotations
 
 import asyncio
+import aiosqlite
+import os
 import logging
 from datetime import datetime
 
@@ -92,6 +94,8 @@ async def poller_loop() -> None:
     """
     token        = state.poller_wake.token()
     error_streak = 0  # количество последовательных ошибок основного цикла
+    _db_err_count = 0  # отдельный счётчик DatabaseError для self-restart
+    _DB_ERR_THRESHOLD = 5
 
     while True:
         try:
@@ -109,6 +113,7 @@ async def poller_loop() -> None:
                 log.debug("poller cycle complete | fired=%d", total)
 
             error_streak = 0  # сброс счётчика ошибок после успешного прохода
+            _db_err_count = 0
             state.cleanup_stale_pending()  # очистка устаревших pending_edit / pending_snooze
 
             # Проверка дайджеста
@@ -140,6 +145,14 @@ async def poller_loop() -> None:
         except asyncio.CancelledError:
             log.info("poller_loop cancelled — exiting.")
             raise
+        except aiosqlite.DatabaseError as e:
+            _db_err_count += 1
+            error_streak += 1
+            log.error("VK poller DB error #%d/%d (streak=%d) | err=%r",
+                      _db_err_count, _DB_ERR_THRESHOLD, error_streak, e)
+            if _db_err_count >= _DB_ERR_THRESHOLD:
+                log.critical("VK poller: persistent DB failure, exiting for systemd restart")
+                os._exit(1)
         except Exception as e:
             error_streak += 1
             log.exception("poller error (streak=%d) | err=%r", error_streak, e)
