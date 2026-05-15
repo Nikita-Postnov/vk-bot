@@ -55,6 +55,22 @@ class Db:
             await self._conn.close()
             self._conn = None
 
+    async def _reconnect(self) -> None:
+        """Re-create aiosqlite connection on 'file is not a database' DatabaseError."""
+        try:
+            if self._conn is not None:
+                await self._conn.close()
+        except Exception:
+            pass
+        try:
+            self._conn = await aiosqlite.connect(str(self._path))
+            self._conn.row_factory = aiosqlite.Row
+            await self._conn.execute("PRAGMA journal_mode=WAL;")
+            await self._conn.execute("PRAGMA synchronous=NORMAL;")
+            log.warning("db: connection re-created after DatabaseError")
+        except Exception as e:
+            log.exception("db: reconnect failed: %r", e)
+
     @staticmethod
     def _row_to_model(r: aiosqlite.Row) -> ReminderRow:
         keys = r.keys()
@@ -75,16 +91,30 @@ class Db:
         )
 
     async def _fetch_rows(self, sql: str, params: tuple = ()) -> list[ReminderRow]:
-        async with self._conn.execute(sql, params) as cur:
-            rows = await cur.fetchall()
-        return [self._row_to_model(r) for r in rows]
+        for attempt in range(2):
+            try:
+                async with self._conn.execute(sql, params) as cur:
+                    rows = await cur.fetchall()
+                return [self._row_to_model(r) for r in rows]
+            except aiosqlite.DatabaseError as e:
+                if attempt == 0 and "file is not a database" in str(e):
+                    await self._reconnect()
+                    continue
+                raise
 
     async def _fetch_scalar(self, sql: str, params: tuple = ()) -> Optional[int]:
-        async with self._conn.execute(sql, params) as cur:
-            row = await cur.fetchone()
-        if row is None or row[0] is None:
-            return None
-        return int(row[0])
+        for attempt in range(2):
+            try:
+                async with self._conn.execute(sql, params) as cur:
+                    row = await cur.fetchone()
+                if row is None or row[0] is None:
+                    return None
+                return int(row[0])
+            except aiosqlite.DatabaseError as e:
+                if attempt == 0 and "file is not a database" in str(e):
+                    await self._reconnect()
+                    continue
+                raise
 
     async def _insert(self, sql: str, params: tuple) -> int:
         async with self._conn.execute(sql, params) as cur:
