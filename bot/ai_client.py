@@ -44,7 +44,7 @@ async def groq_complete(
     })
 
     cmd = [
-        "proxychains4", "-q", "curl", "-s",
+        "curl", "-s",
         "-X", "POST", _API_URL,
         "-H", f"Authorization: Bearer {key}",
         "-H", "Content-Type: application/json",

@@ -166,7 +166,7 @@ def _get_cbr_rates() -> dict:
     import subprocess, xml.etree.ElementTree as ET
     try:
         r = subprocess.run(
-            ["proxychains", "-q", "curl", "-s", "https://www.cbr.ru/scripts/XML_daily.asp"],
+            ["curl", "-s", "https://www.cbr.ru/scripts/XML_daily.asp"],
             capture_output=True, text=True, timeout=15
         )
         root = ET.fromstring(r.stdout)
