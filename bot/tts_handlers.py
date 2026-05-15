@@ -52,7 +52,7 @@ async def _tts_to_attachment(text: str, message) -> str | None:
         )
         upload_url = server["response"]["upload_url"]
         cmd = [
-            "proxychains4", "-q", "curl", "-s",
+            "curl", "-s",
             "-X", "POST", upload_url,
             "-F", f"file=@{path};type=audio/mpeg",
             "--max-time", "30",
@@ -96,7 +96,7 @@ async def cmd_tts(message: Message, args: str = "") -> None:
         upload_url = server["response"]["upload_url"]
         # Шаг 2: загружаем через proxychains curl
         cmd = [
-            "proxychains4", "-q", "curl", "-s",
+            "curl", "-s",
             "-X", "POST", upload_url,
             "-F", f"file=@{path};type=audio/mpeg",
             "--max-time", "30",
@@ -183,7 +183,7 @@ async def _stability_generate(prompt: str) -> bytes | None:
         out_path = tmp.name
     try:
         cmd = [
-            "proxychains4", "-q", "curl", "-s", "-X", "POST",
+            "curl", "-s", "-X", "POST",
             "https://api.stability.ai/v2beta/stable-image/generate/core",
             "-H", f"Authorization: Bearer {key}",
             "-H", "Accept: image/*",

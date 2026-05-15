@@ -122,7 +122,7 @@ User: "Доброе утро как дела"
     try:
         proc = subprocess.run(
             [
-                "proxychains4", "-q", "curl", "-s",
+                "curl", "-s",
                 "--max-time", "20",
                 "https://api.groq.com/openai/v1/chat/completions",
                 "-H", f"Authorization: Bearer {key}",

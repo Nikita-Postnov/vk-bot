@@ -187,7 +187,6 @@ async def _transcribe_ogg(ogg_path: str) -> str | None:
     if not key:
         return None
     cmd = [
-        "proxychains4", "-q",
         "curl", "-s",
         "-X", "POST", _WHISPER_URL,
         "-H", f"Authorization: Bearer {key}",

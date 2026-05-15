@@ -60,7 +60,7 @@ async def _groq_decide(prompt: str, items: list[dict], action: str) -> dict | No
 
     try:
         proc = subprocess.run(
-            ["proxychains4", "-q", "curl", "-s", "--max-time", "20",
+            ["curl", "-s", "--max-time", "20",
              "https://api.groq.com/openai/v1/chat/completions",
              "-H", f"Authorization: Bearer {key}", "-H", "Content-Type: application/json",
              "-d", json.dumps(payload, ensure_ascii=False)],
