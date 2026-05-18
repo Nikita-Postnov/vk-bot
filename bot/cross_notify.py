@@ -37,8 +37,14 @@ def send_tg_message_sync(text: str, chat_id: Optional[int] = None) -> bool:
             "disable_web_page_preview": True,
         })
         url = f"https://api.telegram.org/bot{token}/sendMessage?{params}"
-        with urllib.request.urlopen(url, timeout=10) as resp:
-            data = json.loads(resp.read())
+        # Telegram API заблокирован для RU IP — идём через SOCKS5 из ALL_PROXY
+        import os
+        proxy_url = os.environ.get("ALL_PROXY")
+        import httpx
+        with httpx.Client(proxy=proxy_url, timeout=10.0) as cli:
+            resp = cli.get(url)
+            resp.raise_for_status()
+            data = resp.json()
         if not data.get("ok"):
             log.warning("TG send error: %s", data)
             return False
