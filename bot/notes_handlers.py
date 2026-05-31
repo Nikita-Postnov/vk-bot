@@ -182,6 +182,27 @@ async def cmd_note_edit(message: Message, args: str = "") -> None:
     await message.answer(f"✅ Заметка #{nid} обновлена.")
 
 
+# ── /note_upgrade <id> <текст> ────────────────────────────
+
+@bot.on.message(text=["/note_upgrade <args>", "/note_upgrade@* <args>"])
+async def cmd_note_upgrade(message: Message, args: str = "") -> None:
+    parts = args.strip().split(None, 1)
+    if len(parts) < 2 or not parts[0].isdigit():
+        await message.answer("Формат: /note_upgrade 42 текст для добавления")
+        return
+    nid, extra = int(parts[0]), parts[1]
+    key = resolve_user_key(message.from_id)
+    notes = _load(key)
+    note = _find_note(notes, nid)
+    if not note:
+        await message.answer(f"Заметка #{nid} не найдена.")
+        return
+    note["text"] = (note.get("text", "") + "\n" + extra).strip()
+    note["tags"] = _extract_tags(note["text"])
+    _save(key, notes)
+    await message.answer(f"✅ Заметка #{nid} дополнена.")
+
+
 # ── /note_del <id> ────────────────────────────────────────
 
 @bot.on.message(text=["/note_del <args>", "/note_del@* <args>"])

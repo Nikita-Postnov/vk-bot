@@ -166,3 +166,33 @@ async def cmd_birthday_remind(message: Message) -> None:
         when = "СЕГОДНЯ!" if days == 0 else ("завтра" if days == 1 else f"через {days} дн.")
         lines.append(f"🎂 {b.get('name', '?')} — {b.get('day', 0):02d}.{b.get('month', 0):02d} [{when}]")
     await message.answer("\n".join(lines))
+
+
+# ── /birthday_test — превью ближайших ДР ──────────────────
+
+@bot.on.message(text=["/birthday_test", "/birthday_test@*"])
+async def cmd_birthday_test(message: Message) -> None:
+    from datetime import datetime, timedelta
+    from .data_files import BIRTHDAYS_PATH, read_json
+    from .models import TZ
+    bdays = read_json(BIRTHDAYS_PATH)
+    if not isinstance(bdays, list):
+        bdays = []
+    now = datetime.now(tz=TZ)
+    labels = {0: "🎂 Сегодня", 1: "⏰ Завтра", 2: "📅 Послезавтра",
+              3: "📅 Через 3 дня", 4: "📅 Через 4 дня"}
+    out = ["🔎 Проверка ДР (ближайшие 4 дня):", ""]
+    found = False
+    for delta in range(5):
+        d = (now + timedelta(days=delta)).date()
+        hits = [x for x in bdays if x.get("day") == d.day and x.get("month") == d.month]
+        if hits:
+            found = True
+            out.append(f"{labels[delta]} ({d.day:02d}.{d.month:02d}):")
+            for x in hits:
+                yr = x.get("birth_year")
+                age = f" ({d.year - yr})" if yr else ""
+                out.append(f"  🎂 {x.get('name', '?')}{age}")
+    if not found:
+        out.append("Нет ДР в ближайшие 4 дня.")
+    await message.answer("\n".join(out))

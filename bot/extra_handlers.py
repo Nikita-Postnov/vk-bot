@@ -443,7 +443,7 @@ async def cmd_ask_empty(message: Message) -> None:
 
 # ── /summarize ──
 
-@bot.on.message(text=["/summarize <args>", "/summarize@* <args>"])
+@bot.on.message(text=["/summarize <args>", "/summarize@* <args>", "/tldr <args>", "/tldr@* <args>"])
 async def cmd_summarize(message: Message, args: str = "") -> None:
     if not state.rate_limiter.check(message.from_id):
         return
@@ -485,7 +485,7 @@ async def cmd_summarize(message: Message, args: str = "") -> None:
         await message.answer(f"Ошибка: {e}")
 
 
-@bot.on.message(text=["/summarize", "/summarize@*"])
+@bot.on.message(text=["/summarize", "/summarize@*", "/tldr", "/tldr@*"])
 async def cmd_summarize_empty(message: Message) -> None:
     await message.answer("Использование: /summarize текст")
 

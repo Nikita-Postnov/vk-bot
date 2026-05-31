@@ -805,7 +805,7 @@ def _filter_birthday_reminders(rows, user_tz):
         filtered.append(r)
     return filtered
 
-@bot.on.message(text=["/list", "/list@*"])
+@bot.on.message(text=["/list", "/list@*", "/remember", "/remember@*"])
 async def cmd_list(message: Message) -> None:
     user_tz = state.get_user_tz(message.from_id)
     rows    = await state.db.list_enabled_by_peer(message.peer_id)
@@ -816,7 +816,7 @@ async def cmd_list(message: Message) -> None:
     await message.answer("✅ Активные напоминания:\n\n" + render_rows_text(rows, 30, user_tz))
 
 
-@bot.on.message(text=["/list_all", "/list_all@*"])
+@bot.on.message(text=["/list_all", "/list_all@*", "/remember_all", "/remember_all@*"])
 async def cmd_list_all(message: Message) -> None:
     user_tz  = state.get_user_tz(message.from_id)
     all_rows = await state.db.list_all_global(message.from_id)
