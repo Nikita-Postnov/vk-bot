@@ -40,6 +40,9 @@ import bot.file_handlers  # noqa: F401
 import bot.extra_handlers
 import bot.tts_handlers  # noqa: F401
 import bot.extras_handlers  # noqa: F401
+import bot.archive_handlers  # noqa: F401
+import bot.macro_handlers  # noqa: F401
+import bot.meet_handlers  # noqa: F401
 import bot.route_handlers  # noqa: F401
 import bot.qa_onec_handlers  # noqa: F401
 import bot.handlers  # noqa: F401  — регистрирует все обработчики команд
