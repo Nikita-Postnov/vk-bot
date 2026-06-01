@@ -290,10 +290,30 @@ class Db:
             (*user_ids, 1, 2),
         )
 
+    @staticmethod
+    def _known_uids(user_id: int) -> list:
+        """user_id + связанные id из user_id_map.txt (TG<->VK)."""
+        ids = [user_id]
+        try:
+            from pathlib import Path as _P
+            for line in _P('/root/telegram_bot/Data/user_id_map.txt').read_text().splitlines():
+                if '=' in line:
+                    x, y = line.strip().split('=')
+                    x, y = int(x), int(y)
+                    if x == user_id:
+                        ids.append(y)
+                    elif y == user_id:
+                        ids.append(x)
+        except Exception:
+            pass
+        return ids
+
     async def disable_by_id_for_user(self, peer_id: int, user_id: int, rid: int) -> bool:
+        uids = self._known_uids(user_id)
+        ph = ",".join("?" * len(uids))
         cnt = await self._update(
-            "UPDATE reminders SET enabled=? WHERE id=? AND vk_peer_id=? AND user_id=? AND enabled IN (?,?);",
-            (ENABLED_DISABLED, rid, peer_id, user_id, ENABLED_ACTIVE, ENABLED_PAUSED),
+            f"UPDATE reminders SET enabled=? WHERE id=? AND vk_peer_id=? AND user_id IN ({ph}) AND enabled IN (?,?);",
+            (ENABLED_DISABLED, rid, peer_id, *uids, ENABLED_ACTIVE, ENABLED_PAUSED),
         )
         return cnt > 0
 
@@ -304,16 +324,20 @@ class Db:
         )
 
     async def pause_by_id_for_user(self, peer_id: int, user_id: int, rid: int) -> bool:
+        uids = self._known_uids(user_id)
+        ph = ",".join("?" * len(uids))
         cnt = await self._update(
-            "UPDATE reminders SET enabled=? WHERE id=? AND vk_peer_id=? AND user_id=? AND enabled=?;",
-            (ENABLED_PAUSED, rid, peer_id, user_id, ENABLED_ACTIVE),
+            f"UPDATE reminders SET enabled=? WHERE id=? AND vk_peer_id=? AND user_id IN ({ph}) AND enabled=?;",
+            (ENABLED_PAUSED, rid, peer_id, *uids, ENABLED_ACTIVE),
         )
         return cnt > 0
 
     async def resume_by_id_for_user(self, peer_id: int, user_id: int, rid: int, next_run_utc_ts: int) -> bool:
+        uids = self._known_uids(user_id)
+        ph = ",".join("?" * len(uids))
         cnt = await self._update(
-            "UPDATE reminders SET enabled=?, next_run_utc_ts=? WHERE id=? AND vk_peer_id=? AND user_id=? AND enabled=?;",
-            (ENABLED_ACTIVE, next_run_utc_ts, rid, peer_id, user_id, ENABLED_PAUSED),
+            f"UPDATE reminders SET enabled=?, next_run_utc_ts=? WHERE id=? AND vk_peer_id=? AND user_id IN ({ph}) AND enabled=?;",
+            (ENABLED_ACTIVE, next_run_utc_ts, rid, peer_id, *uids, ENABLED_PAUSED),
         )
         return cnt > 0
 
