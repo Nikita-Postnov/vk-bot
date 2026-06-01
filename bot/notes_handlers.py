@@ -260,3 +260,18 @@ async def cmd_note_tags(message: Message) -> None:
     for tag, cnt in sorted(tags.items(), key=lambda x: -x[1]):
         lines.append(f"#{tag} ({cnt})")
     await message.answer("\n".join(lines))
+
+
+# ── /notes_renumber ───────────────────────────────────────
+@bot.on.message(text=["/notes_renumber", "/notes_renumber@*"])
+async def cmd_notes_renumber(message: Message) -> None:
+    key = resolve_user_key(message.from_id)
+    notes = _load(key)
+    if not notes:
+        await message.answer("Заметок нет.")
+        return
+    notes.sort(key=lambda x: x.get("id", 0))
+    for i, x in enumerate(notes, start=1):
+        x["id"] = i
+    _save(key, notes)
+    await message.answer(f"♻️ Перенумеровано: {len(notes)} заметок (1..{len(notes)}).")
