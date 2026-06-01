@@ -231,6 +231,7 @@ async def cmd_help(message: Message) -> None:
         "/undo — отменить последнее действие\n"
         "\n"
         "━━━ 🛠 Управление ━━━\n"
+        "(число = № из /list, либо реальный #ID)\n"
         "/del 42 — удалить · /del_all — все\n"
         "/pause 42 · /resume 42 — пауза / возобновить\n"
         "/clone 42 — дублировать · /info 42 — подробности\n"
@@ -281,6 +282,7 @@ async def cmd_help(message: Message) -> None:
         "━━━ 📝 Заметки ━━━\n"
         "/note Идея для проекта #работа — создать\n"
         "/notes — все · /notes #работа — по тегу\n"
+        "/notes_renumber — перенумеровать заметки 1..N\n"
         "/note_show 5 · /note_find проект\n"
         "/note_edit 5 Новый текст · /note_del 5\n"
         "/note_pin 5 · /note_tags\n"
@@ -289,6 +291,7 @@ async def cmd_help(message: Message) -> None:
     part3 = (
         "━━━ ✅ Задачи ━━━\n"
         "/todo — список · /todo_add Купить молоко\n"
+        "/todos_renumber — перенумеровать задачи 1..N\n"
         "/todo_add !Срочный баг — высокий приоритет\n"
         "/todo_done 3 — выполнить · /todo_del 3\n"
         "/todo_lists — все списки\n"
@@ -810,6 +813,7 @@ async def cmd_list(message: Message) -> None:
     user_tz = state.get_user_tz(message.from_id)
     rows    = await state.db.list_enabled_by_peer(message.peer_id)
     rows = _filter_birthday_reminders(rows, user_tz)
+    state.set_rem_pos(message.from_id, rows[:30])
     if not rows:
         await message.answer("Активных напоминаний нет.")
         return
@@ -853,11 +857,8 @@ async def cmd_next(message: Message) -> None:
 
 @bot.on.message(text=["/del <rid>", "/del@* <rid>"])
 async def cmd_del(message: Message, rid: str = "") -> None:
-    try:
-        rid_int = int(rid)
-        if rid_int <= 0:
-            raise ValueError("non-positive")
-    except ValueError:
+    rid_int = state.resolve_rid(message.from_id, rid)
+    if rid_int is None:
         await message.answer("ID должен быть числом > 0. Формат: /del 42")
         return
     ok = await state.db.disable_by_id_for_user(message.peer_id, message.from_id, rid_int)
@@ -899,11 +900,8 @@ async def cmd_del_all(message: Message) -> None:
 
 @bot.on.message(text=["/pause <rid>", "/pause@* <rid>"])
 async def cmd_pause(message: Message, rid: str = "") -> None:
-    try:
-        rid_int = int(rid)
-        if rid_int <= 0:
-            raise ValueError("non-positive")
-    except ValueError:
+    rid_int = state.resolve_rid(message.from_id, rid)
+    if rid_int is None:
         await message.answer("Формат: /pause 42")
         return
     ok = await state.db.pause_by_id_for_user(message.peer_id, message.from_id, rid_int)
@@ -1030,13 +1028,12 @@ async def cmd_clone(message: Message, rid: str = "") -> None:
 
 @bot.on.message(text=["/info <rid>", "/info@* <rid>"])
 async def cmd_info(message: Message, rid: str = "") -> None:
-    try:
-        rid_int = int(rid)
-    except ValueError:
+    rid_int = state.resolve_rid(message.from_id, rid)
+    if rid_int is None:
         await message.answer("Формат: /info 42")
         return
     r = await state.db.get_by_id(rid_int)
-    if r is None or r.user_id != message.from_id or r.peer_id != message.peer_id:
+    if r is None or r.user_id not in state.db._known_uids(message.from_id) or r.peer_id != message.peer_id:
         await message.answer("Напоминание не найдено.")
         return
     user_tz    = state.get_user_tz(message.from_id)
@@ -1130,12 +1127,15 @@ async def cmd_edit_time(message: Message, args: str = "") -> None:
         )
         return
 
-    rid = int(tokens[0])
+    rid = state.resolve_rid(message.from_id, tokens[0])
+    if rid is None:
+        await message.answer("Неверный № или ID. Сначала /list.")
+        return
     time_str = tokens[1].strip()
     user_tz = state.get_user_tz(message.from_id)
 
     reminder = await state.db.get_by_id(rid)
-    if reminder is None or reminder.user_id != message.from_id:
+    if reminder is None or reminder.user_id not in state.db._known_uids(message.from_id):
         await message.answer("Напоминание не найдено или не твоё.")
         return
 
@@ -1156,9 +1156,11 @@ async def cmd_edit_time(message: Message, args: str = "") -> None:
         await message.answer("Указанное время уже прошло.")
         return
 
+    _uids = state.db._known_uids(message.from_id)
+    _ph = ",".join("?" * len(_uids))
     ok = await state.db._update(
-        "UPDATE reminders SET next_run_utc_ts=? WHERE id=? AND user_id=?;",
-        (new_ts, rid, message.from_id),
+        f"UPDATE reminders SET next_run_utc_ts=? WHERE id=? AND user_id IN ({_ph});",
+        (new_ts, rid, *_uids),
     )
     if ok:
         await state.poller_wake.bump()

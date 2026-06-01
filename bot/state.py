@@ -134,8 +134,24 @@ class AppState:
         self.pending_snooze: dict[int, dict]  = {}
         # pending_del_all[user_id] = timestamp первого вызова /del_all
         self.pending_del_all: dict[int, int]  = {}
+        self.rem_pos: dict[int, dict[int, int]] = {}  # {user_id: {позиция: id}} — снимок /list
         # timers[user_id] = datetime запуска счётчика
         self.timers: dict[int, datetime]      = {}
+
+    def set_rem_pos(self, user_id: int, rows) -> None:
+        self.rem_pos[user_id] = {i: r.id for i, r in enumerate(rows, start=1)}
+
+    def resolve_rid(self, user_id: int, raw: str):
+        """Позиция из /list → реальный id; иначе literal id; None если мусор."""
+        if not raw:
+            return None
+        t = str(raw).strip().lstrip('#')
+        if not t.isdigit():
+            return None
+        n = int(t)
+        if n <= 0:
+            return None
+        return self.rem_pos.get(user_id, {}).get(n, n)
 
     def get_user_tz(self, user_id: int) -> ZoneInfo:
         tz_key = self.user_tz.get(user_id, DEFAULT_TZ_KEY)
