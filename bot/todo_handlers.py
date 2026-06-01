@@ -153,3 +153,22 @@ async def cmd_todo_lists(message: Message) -> None:
         name = lname if lname != _DEFAULT_LIST else "(основной)"
         lines.append(f"  {name}: {active} активных, {done} выполненных")
     await message.answer("\n".join(lines))
+
+
+# ── /todos_renumber (сквозная нумерация по всем спискам) ──
+@bot.on.message(text=["/todos_renumber", "/todos_renumber@*"])
+async def cmd_todos_renumber(message: Message) -> None:
+    key = resolve_user_key(message.from_id)
+    lists = _load(key)
+    total = sum(len(v) for v in lists.values())
+    if total == 0:
+        await message.answer("Задач нет.")
+        return
+    counter = 1
+    for lname, items in lists.items():
+        items.sort(key=lambda x: x.get("id", 0))
+        for x in items:
+            x["id"] = counter
+            counter += 1
+    _save(key, lists)
+    await message.answer(f"♻️ Перенумеровано: {total} задач (1..{total}) по всем спискам.")
