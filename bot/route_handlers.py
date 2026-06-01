@@ -62,6 +62,12 @@ def _google(a, b, mode):
             f"&destination={b['lat']:.6f},{b['lon']:.6f}&travelmode={mode}")
 
 
+def _2gis(a, b, rstype):
+    return (f"https://2gis.ru/routeSearch/rsType/{rstype}"
+            f"/from/{a['lon']:.6f},{a['lat']:.6f}"
+            f"/to/{b['lon']:.6f},{b['lat']:.6f}")
+
+
 @bot.on.message(text=["/route <args>", "/route@* <args>", "/route", "/route@*"])
 async def cmd_route(message: Message, args: str = "") -> None:
     parsed = _parse_args(args)
@@ -81,7 +87,6 @@ async def cmd_route(message: Message, args: str = "") -> None:
         return
     await message.answer(
         f"🗺 Маршрут\n📍 {a['display']}\n🏁 {b['display']}\n\n"
-        f"🚗 Яндекс.Карты:\n{_yandex(a, b)}\n\n"
-        f"🚗 Google (авто):\n{_google(a, b, 'driving')}\n\n"
-        f"🚶 Google (пешком):\n{_google(a, b, 'walking')}\n\n"
-        f"🚇 Google (транспорт):\n{_google(a, b, 'transit')}")
+        f"🚗 2ГИС (авто):\n{_2gis(a, b, 'car')}\n\n"
+        f"🚶 2ГИС (пешком):\n{_2gis(a, b, 'pedestrian')}\n\n"
+        f"🚲 2ГИС (велик):\n{_2gis(a, b, 'bicycle')}")
