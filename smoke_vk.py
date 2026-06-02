@@ -11,6 +11,9 @@ os.chdir(ROOT)
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 BOT_DIR = os.path.join(ROOT, "bot")
+# smoke не должен зависеть от VK-токена: иначе state.load_token() убивает процесс.
+# env проверяется раньше файла, dummy-токен не делает сетевых вызовов до polling.
+os.environ.setdefault("VK_TOKEN", "smoke-ci-dummy")
 
 # Порядок регистрации хендлеров — как в vk_bot.py (декораторы регистрируются на импорте)
 HANDLER_ORDER = [
