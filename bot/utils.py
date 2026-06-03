@@ -166,9 +166,9 @@ def render_kind(r: "ReminderRow") -> str:
     return r.kind
 
 
-def render_rows_text(rows: list["ReminderRow"], limit: int, tz: ZoneInfo = TZ) -> str:
+def render_rows_text(rows: list["ReminderRow"], limit: int, tz: ZoneInfo = TZ, start: int = 1) -> str:
     lines: list[str] = []
-    for i, r in enumerate(rows[:limit], start=1):
+    for i, r in enumerate(rows[:limit], start=start):
         status     = "⏸" if r.enabled == ENABLED_PAUSED else "✅"
         clean_text = re.sub(r"\s+", " ", r.text.strip()) or "Без текста"
         lines.append(

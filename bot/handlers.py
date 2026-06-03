@@ -830,15 +830,20 @@ async def cmd_list_all(message: Message) -> None:
         await message.answer("Напоминаний нет.")
         return
     parts = []
+    combined: list = []
     if active:
         tg_rows = [r for r in active if getattr(r, "source", "vk") == "tg"]
         vk_rows = [r for r in active if getattr(r, "source", "vk") == "vk"]
         if tg_rows:
-            parts.append("✅ Активные [TG]:\n" + render_rows_text(tg_rows, 30, user_tz))
+            parts.append("✅ Активные [TG]:\n" + render_rows_text(tg_rows, 30, user_tz, start=len(combined) + 1))
+            combined.extend(tg_rows[:30])
         if vk_rows:
-            parts.append("✅ Активные [VK]:\n" + render_rows_text(vk_rows, 30, user_tz))
+            parts.append("✅ Активные [VK]:\n" + render_rows_text(vk_rows, 30, user_tz, start=len(combined) + 1))
+            combined.extend(vk_rows[:30])
     if paused:
-        parts.append("⏸ На паузе:\n" + render_rows_text(paused, 30, user_tz))
+        parts.append("⏸ На паузе:\n" + render_rows_text(paused, 30, user_tz, start=len(combined) + 1))
+        combined.extend(paused[:30])
+    state.set_rem_pos(message.from_id, combined)
     await message.answer("\n\n".join(parts))
 
 
@@ -849,6 +854,7 @@ async def cmd_next(message: Message) -> None:
     if not rows:
         await message.answer("Активных напоминаний нет.")
         return
+    state.set_rem_pos(message.from_id, rows)
     await message.answer("⏰ Ближайшие 5:\n\n" + render_rows_text(rows, 5, user_tz))
 
 # ═══════════════════════════════════════════════════════════
