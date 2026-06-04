@@ -28,18 +28,26 @@ _DEFAULT_LIST = "default"
 
 def _load(user_key: str) -> dict[str, list[dict]]:
     data = read_json(TODOS_PATH)
+    # Формат: {user_id: {list_name: [items]}}
+    # user_key = "507121583" (строка)
+    if isinstance(data, dict) and user_key in data:
+        user_data = data[user_key]
+        if isinstance(user_data, dict):
+            return user_data
+    # Fallback для старого формата
     if isinstance(data, list):
         return {_DEFAULT_LIST: data}
-    if isinstance(data, dict):
-        # Ключи = названия списков ("главный", "работа"), не user_id
-        # Проверяем: если значения — списки, это формат {list_name: [items]}
-        if data and all(isinstance(v, list) for v in data.values()):
-            return data if data else {_DEFAULT_LIST: []}
+    if isinstance(data, dict) and all(isinstance(v, list) for v in data.values()):
+        return data
     return {_DEFAULT_LIST: []}
 
 
 def _save(user_key: str, lists: dict[str, list[dict]]) -> None:
-    write_json(TODOS_PATH, lists)
+    data = read_json(TODOS_PATH)
+    if not isinstance(data, dict):
+        data = {}
+    data[user_key] = lists
+    write_json(TODOS_PATH, data)
 
 
 def _next_id(lists: dict[str, list[dict]]) -> int:

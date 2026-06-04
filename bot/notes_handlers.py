@@ -29,18 +29,20 @@ log = logging.getLogger(__name__)
 
 def _load(user_key: str) -> list[dict]:
     data = read_json(NOTES_PATH)
+    # Формат: {user_id: [notes]} или [notes] (старый)
     if isinstance(data, list):
         return data
-    return data.get(user_key, [])
+    if isinstance(data, dict) and user_key in data:
+        return data[user_key]
+    return []
 
 
 def _save(user_key: str, notes: list[dict]) -> None:
     data = read_json(NOTES_PATH)
-    if isinstance(data, list):
-        write_json(NOTES_PATH, notes)
-    else:
-        data[user_key] = notes
-        write_json(NOTES_PATH, data)
+    if not isinstance(data, dict):
+        data = {}
+    data[user_key] = notes
+    write_json(NOTES_PATH, data)
 
 
 def _next_id(notes: list[dict]) -> int:
