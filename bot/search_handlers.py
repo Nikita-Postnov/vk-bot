@@ -16,6 +16,7 @@ from .format_adapter import split_message
 from .state import state, bot
 from .models import ENABLED_ACTIVE, ENABLED_PAUSED
 from .utils import utc_ts_to_local_str
+from .search_improver import SearchImprover
 
 log = logging.getLogger(__name__)
 
@@ -95,6 +96,47 @@ async def cmd_search(message: Message, args: str = "") -> None:
         if len(items) > 10:
             lines.append(f"  ...и ещё {len(items) - 10}")
         lines.append("")
+    text = "\n".join(lines).strip()
+    for part in split_message(text):
+        await message.answer(part)
+
+
+@bot.on.message(text=["/search_fuzzy <args>", "/search_fuzzy@* <args>"])
+async def cmd_search_fuzzy(message: Message, args: str = "") -> None:
+    """Нечеткий поиск с устойчивостью к опечаткам."""
+    query = args.strip()
+    if not query:
+        await message.answer("Формат: /search_fuzzy запрос")
+        return
+    
+    user_key = resolve_user_key(message.from_id)
+    results = await _search_all(user_key, message.from_id, query)
+    
+    if not results:
+        await message.answer(f"По запросу «{query}» ничего не найдено.")
+        return
+    
+    # Ранжируем результаты через SearchImprover
+    improver = SearchImprover()
+    ranked = []
+    for icon, text in results:
+        score = improver.fuzzy_score(query, text)
+        if score > 0.5:  # threshold
+            ranked.append((score, icon, text))
+    
+    if not ranked:
+        await message.answer(f"По запросу «{query}» ничего не найдено (нечеткий поиск).")
+        return
+    
+    # Сортируем по score (убывающий)
+    ranked.sort(key=lambda x: -x[0])
+    
+    lines = [f"🔍 Нечеткий поиск «{query}» ({len(ranked)} шт.)", ""]
+    for score, icon, text in ranked[:20]:
+        bar_len = int(score * 10)
+        bar = "█" * bar_len + "░" * (10 - bar_len)
+        lines.append(f"{icon} [{bar}] {text}")
+    
     text = "\n".join(lines).strip()
     for part in split_message(text):
         await message.answer(part)
