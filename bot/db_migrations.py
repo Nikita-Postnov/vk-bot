@@ -5,7 +5,7 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-DB_PATH = Path(__file__).parent / "Data" / "reminders.db"
+DB_PATH = Path(__file__).parent.parent / "Data" / "reminders.db"
 
 def _ensure_migrations_table():
     """Create _migrations table if not exists."""

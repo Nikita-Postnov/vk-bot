@@ -8,7 +8,7 @@ from datetime import datetime
 
 log = logging.getLogger(__name__)
 
-DB_PATH = Path(__file__).parent / "Data" / "reminders.db"
+DB_PATH = Path(__file__).parent.parent / "Data" / "reminders.db"
 NOTES_PATH = Path(__file__).parent / "Data" / "notes.json"
 
 class HealthCheck:

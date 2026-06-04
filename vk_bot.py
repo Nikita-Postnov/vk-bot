@@ -79,7 +79,7 @@ async def on_startup() -> None:
     log.info("RateLimiterMiddleware registered")
 
     # Initialize reliability modules
-    await bot.db_migrations.apply_migrations()
+    bot.db_migrations.apply_migrations()
     log.info("DB migrations applied")
     # Initialize error tracking
     from bot.error_handler import get_error_stats
