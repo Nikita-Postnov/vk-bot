@@ -21,6 +21,7 @@ from vkbottle.bot import Message
 
 from .data_files import NOTES_PATH, read_json, write_json, resolve_user_key
 from .format_adapter import split_message
+from zoneinfo import ZoneInfo
 from .state import state, bot
 
 log = logging.getLogger(__name__)
@@ -260,6 +261,48 @@ async def cmd_note_tags(message: Message) -> None:
     for tag, cnt in sorted(tags.items(), key=lambda x: -x[1]):
         lines.append(f"#{tag} ({cnt})")
     await message.answer("\n".join(lines))
+
+
+# ── /note_archive <id> ──────────────────────────────────
+@bot.on.message(text=["/note_archive <args>", "/note_archive@* <args>"])
+async def cmd_note_archive(message: Message, args: str = "") -> None:
+    """Архивировать заметку (мягкое удаление)."""
+    if not args.strip().isdigit():
+        await message.answer("Формат: /note_archive 42")
+        return
+    nid = int(args.strip())
+    key = resolve_user_key(message.from_id)
+    notes = _load(key)
+    note = _find_note(notes, nid)
+    if not note:
+        await message.answer(f"Заметка #{nid} не найдена.")
+        return
+    tz = ZoneInfo("Europe/Moscow")
+    note["archived_at"] = datetime.now(tz=tz).strftime("%Y-%m-%d %H:%M")
+    _save(key, notes)
+    await message.answer(f"📦 Заметка #{nid} архивирована (без потери данных).")
+
+
+# ── /note_restore <id> ───────────────────────────────────
+@bot.on.message(text=["/note_restore <args>", "/note_restore@* <args>"])
+async def cmd_note_restore(message: Message, args: str = "") -> None:
+    """Восстановить архивированную заметку."""
+    if not args.strip().isdigit():
+        await message.answer("Формат: /note_restore 42")
+        return
+    nid = int(args.strip())
+    key = resolve_user_key(message.from_id)
+    notes = _load(key)
+    note = _find_note(notes, nid)
+    if not note:
+        await message.answer(f"Заметка #{nid} не найдена.")
+        return
+    if "archived_at" not in note:
+        await message.answer(f"Заметка #{nid} не архивирована.")
+        return
+    del note["archived_at"]
+    _save(key, notes)
+    await message.answer(f"✅ Заметка #{nid} восстановлена.")
 
 
 # ── /notes_renumber ───────────────────────────────────────

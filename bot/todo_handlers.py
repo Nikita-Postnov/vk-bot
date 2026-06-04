@@ -19,6 +19,7 @@ import time as _time
 from vkbottle.bot import Message
 
 from .data_files import TODOS_PATH, read_json, write_json, resolve_user_key
+from .parsers import parse_natural_when_and_text
 from .state import state, bot
 
 log = logging.getLogger(__name__)
@@ -153,6 +154,58 @@ async def cmd_todo_lists(message: Message) -> None:
         name = lname if lname != _DEFAULT_LIST else "(основной)"
         lines.append(f"  {name}: {active} активных, {done} выполненных")
     await message.answer("\n".join(lines))
+
+
+# ── /todo_deadline <id> [время] ──────────────────────────
+@bot.on.message(text=["/todo_deadline <args>", "/todo_deadline@* <args>"])
+async def cmd_todo_deadline(message: Message, args: str = "") -> None:
+    """Установить или показать дедлайн задачи."""
+    parts = args.strip().split(None, 1)
+    if not parts or not parts[0].isdigit():
+        await message.answer("Формат: /todo_deadline 42 [время]\nПримеры: завтра 18:00, в пятницу, через 3 дня")
+        return
+    
+    tid = int(parts[0])
+    key = resolve_user_key(message.from_id)
+    lists = _load(key)
+    
+    # Ищем задачу
+    task = None
+    for items in lists.values():
+        task = next((t for t in items if t.get("id") == tid), None)
+        if task:
+            break
+    
+    if not task:
+        await message.answer(f"Задача #{tid} не найдена.")
+        return
+    
+    # Если время не указано - показываем текущий дедлайн
+    if not parts or len(parts) < 2:
+        deadline = task.get("deadline_at")
+        if deadline:
+            await message.answer(f"📅 Задача #{tid}: дедлайн {deadline}")
+        else:
+            await message.answer(f"📅 Задача #{tid}: дедлайн не установлен")
+        return
+    
+    # Парсим время
+    time_str = parts[1].strip()
+    try:
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo("Europe/Moscow")
+        parsed = parse_natural_when_and_text(time_str, tz)
+        if not parsed or not parsed[0]:
+            await message.answer(f"❌ Не смог распарсить время: {time_str}")
+            return
+        dt = parsed[0]
+        deadline_str = dt.strftime("%Y-%m-%d %H:%M")
+        task["deadline_at"] = deadline_str
+        _save(key, lists)
+        await message.answer(f"✅ Дедлайн задачи #{tid}: {deadline_str}")
+    except Exception as e:
+        log.error("deadline parsing error: %r", e)
+        await message.answer(f"❌ Ошибка парсинга: {e}")
 
 
 # ── /todos_renumber (сквозная нумерация по всем спискам) ──
