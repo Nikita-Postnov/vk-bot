@@ -23,7 +23,11 @@ def _load_all() -> list[dict]:
 
 
 def _save_all(bdays: list[dict]) -> None:
-    write_json(BIRTHDAYS_PATH, bdays)
+    data = read_json(BIRTHDAYS_PATH)
+    if not isinstance(data, dict):
+        data = {}
+    data[user_key] = bdays
+    write_json(BIRTHDAYS_PATH, data)
 
 
 def _days_until(d: int, mo: int, today: date) -> int:
