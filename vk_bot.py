@@ -45,6 +45,10 @@ import bot.macro_handlers  # noqa: F401
 import bot.meet_handlers  # noqa: F401
 import bot.route_handlers  # noqa: F401
 import bot.qa_onec_handlers  # noqa: F401
+import bot.error_handler  # noqa: F401
+import bot.rate_limiter  # noqa: F401
+import bot.health_check  # noqa: F401
+import bot.db_migrations  # noqa: F401
 import bot.handlers  # noqa: F401  — регистрирует все обработчики команд
 
 
@@ -54,11 +58,34 @@ class AllowedUserMiddleware(BaseMiddleware[Message]):
             log.debug("blocked message from user_id=%s", self.event.from_id)
             self.stop()
 
+class RateLimiterMiddleware(BaseMiddleware[Message]):
+    """Rate limiting: 5 commands per 10 seconds per user."""
+    async def pre(self) -> None:
+        from bot.rate_limiter import check_rate_limit
+        user_id = self.event.from_id
+        allowed, error_msg = check_rate_limit(user_id)
+        if not allowed:
+            log.warning("Rate limit exceeded for user_id=%s", user_id)
+            await self.event.answer(f"⏱ {error_msg}")
+            self.stop()
+
+
 
 async def on_startup() -> None:
     log.info("VK bot starting…")
     vk_bot.labeler.message_view.register_middleware(AllowedUserMiddleware)
+    vk_bot.labeler.message_view.register_middleware(RateLimiterMiddleware)
     log.info("AllowedUserMiddleware registered | allowed_user_id=%d", ALLOWED_USER_ID)
+    log.info("RateLimiterMiddleware registered")
+
+    # Initialize reliability modules
+    await bot.db_migrations.apply_migrations()
+    log.info("DB migrations applied")
+    # Initialize error tracking
+    from bot.error_handler import get_error_stats
+    from bot.health_check import get_health_summary
+    log.info("Error handler initialized")
+    log.info("Health check initialized")
     state.db = Db(DB_PATH)
     await state.db.init()
     state.user_tz = await state.db.load_all_user_tz()
