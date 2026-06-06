@@ -78,17 +78,30 @@ async def on_startup() -> None:
     log.info("AllowedUserMiddleware registered | allowed_user_id=%d", ALLOWED_USER_ID)
     log.info("RateLimiterMiddleware registered")
 
-    # Initialize reliability modules
-    bot.db_migrations.apply_migrations()
-    log.info("DB migrations applied")
+    # БД может быть кратковременно недоступна (бэкап / WAL-checkpoint) —
+    # повторяем инициализацию, чтобы не падать в рестарт-луп systemd.
+    import sqlite3
+    _db_attempts = 5
+    for _attempt in range(1, _db_attempts + 1):
+        try:
+            bot.db_migrations.apply_migrations()
+            log.info("DB migrations applied")
+            state.db = Db(DB_PATH)
+            await state.db.init()
+            state.user_tz = await state.db.load_all_user_tz()
+            break
+        except sqlite3.OperationalError as _e:
+            if _attempt >= _db_attempts:
+                log.error("DB init failed after %d attempts: %r", _db_attempts, _e)
+                raise
+            log.warning("DB unavailable (attempt %d/%d): %r — retrying in 3s",
+                        _attempt, _db_attempts, _e)
+            await asyncio.sleep(3)
     # Initialize error tracking
     from bot.error_handler import get_error_stats
     from bot.health_check import get_health_summary
     log.info("Error handler initialized")
     log.info("Health check initialized")
-    state.db = Db(DB_PATH)
-    await state.db.init()
-    state.user_tz = await state.db.load_all_user_tz()
     log.info("DB ready | user_tz loaded (%d entries)", len(state.user_tz))
 
 
