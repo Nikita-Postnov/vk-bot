@@ -45,6 +45,7 @@ import bot.macro_handlers  # noqa: F401
 import bot.meet_handlers  # noqa: F401
 import bot.route_handlers  # noqa: F401
 import bot.qa_onec_handlers  # noqa: F401
+import bot.what_handlers  # noqa: F401
 import bot.error_handler  # noqa: F401
 import bot.rate_limiter  # noqa: F401
 import bot.health_check  # noqa: F401
