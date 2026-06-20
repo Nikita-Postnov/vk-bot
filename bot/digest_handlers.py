@@ -25,7 +25,20 @@ from .state import state, bot
 log = logging.getLogger(__name__)
 
 _CONFIG_PATH = Path("/root/vk_bot/Data/vk_digest_config.json")
-_DEFAULT_CONFIG = {"enabled": False, "time": "09:30", "peer_id": None, "last_sent": ""}
+import aiohttp
+_DEFAULT_CONFIG = {"enabled": False, "time": "09:30", "peer_id": None, "last_sent": "", "city": "Москва"}
+_WEATHER_TIMEOUT = aiohttp.ClientTimeout(total=8)
+
+async def _digest_weather(city: str) -> str:
+    """Компактная погода через wttr.in (как в /weather)."""
+    try:
+        async with aiohttp.ClientSession(timeout=_WEATHER_TIMEOUT) as _s:
+            async with _s.get(f"https://wttr.in/{city}?format=4&lang=ru") as resp:
+                if resp.status != 200:
+                    return ""
+                return (await resp.text()).strip()
+    except Exception:
+        return ""
 
 
 def _load_config() -> dict:
@@ -50,6 +63,15 @@ async def _build_digest(user_id: int) -> str:
     today_str = f"{now.day} {RU_MONTHS_GEN.get(now.month, '')} {now.year}"
 
     lines = [f"📋 Дайджест на {today_str}", "═══════════════════════", ""]
+    # Погода
+    try:
+        _cfg = _load_config()
+        _w = await _digest_weather(_cfg.get("city", "Москва"))
+        if _w:
+            lines.append(f"🌤 {_w}")
+            lines.append("")
+    except Exception:
+        pass
 
     # Напоминания на сегодня
     try:
@@ -166,8 +188,22 @@ async def cmd_digest_status(message: Message) -> None:
     await message.answer(
         f"📋 Дайджест: {status}\n"
         f"Время: {cfg.get('time', '09:30')}\n"
+        f"Город: {cfg.get('city', 'Москва')}\n"
         f"Последняя отправка: {cfg.get('last_sent', 'никогда')}"
     )
+
+
+@bot.on.message(text=["/digest_city", "/digest_city@*", "/digest_city <args>", "/digest_city@* <args>"])
+async def cmd_digest_city(message: Message, args: str = "") -> None:
+    city = args.strip()
+    cfg = _load_config()
+    if not city:
+        cur = cfg.get("city", "Москва")
+        await message.answer(f"🏙 Город прогноза: {cur}\nЧтобы изменить: /digest_city Город")
+        return
+    cfg["city"] = city
+    _save_config(cfg)
+    await message.answer(f"✅ Город прогноза: {city}")
 
 
 # ── Функция для вызова из scheduler.py ────────────────────
