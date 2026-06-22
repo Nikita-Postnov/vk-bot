@@ -108,6 +108,11 @@ async def _build_digest(user_id: int) -> str:
     # Ближайшие дни рождения
     _bdata = read_json(BIRTHDAYS_PATH)
     bdays = _bdata if isinstance(_bdata, list) else _bdata.get(user_key, [])
+    # birthdays.json — плоский список с TG user_id в каждой записи. В дайджест
+    # владельцу включаем ТОЛЬКО его ДР, гостевые (другой user_id) отсекаем,
+    # иначе гостевые дни рождения утекают владельцу в VK-дайджест.
+    _OWNER_TG_ID = 507121583
+    bdays = [b for b in bdays if b.get("user_id") == _OWNER_TG_ID]
     import re
     upcoming = []
     for b in bdays:
