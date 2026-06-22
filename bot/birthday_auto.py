@@ -57,8 +57,14 @@ async def check_birthdays() -> None:
     if not isinstance(bdays, list):
         return
 
+    # ДР хранятся в общем birthdays.json (с TG-ботом). Поле user_id — TG-айди.
+    # Шлём в VK владельцу ТОЛЬКО его дни рождения, гостевые (другой user_id) — нет,
+    # иначе гостевые ДР утекают владельцу в VK.
+    _OWNER_TG_ID = 507121583
     today_bdays = []
     for b in bdays:
+        if b.get("user_id") != _OWNER_TG_ID:
+            continue
         d = b.get("day", 0)
         m = b.get("month", 0)
         if d == now.day and m == now.month:
