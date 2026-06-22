@@ -29,3 +29,4 @@ vbml==1.1.post1
 vkbottle==4.8.1
 vkbottle-types==5.199.99.20
 yarl==1.23.0
+pytest
