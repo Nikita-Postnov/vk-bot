@@ -73,8 +73,17 @@ async def _photon_q(query: str, limit: int):
 async def _geocode_many(query: str, limit: int = 6):
     ql = query.lower()
     res = await _photon_q(query, limit)
+    # короткий запрос — дополняем вариантом "+ Москва"
     if len(query.split()) <= 2 and "москва" not in ql and "moscow" not in ql:
         res = res + await _photon_q(f"{query} Москва", limit)
+    # длинный запрос ничего не дал — fallback на первые 2 значимых слова + Москва
+    # (напр. "НИУ ВШЭ Покровский бульвар Москва" → "НИУ ВШЭ Москва"):
+    # длинный адрес часто мешает Photon найти организацию.
+    if not res:
+        words = [w for w in query.split() if w.lower() not in ("москва", "moscow")]
+        if len(words) > 2:
+            short = " ".join(words[:2]) + " Москва"
+            res = await _photon_q(short, limit)
     seen, out = set(), []
     for r in res:
         key = (round(r["lat"], 4), round(r["lon"], 4))
