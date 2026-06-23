@@ -118,6 +118,8 @@ async def cmd_route(message: Message, args: str = "") -> None:
             "Пример: /route Кремль до МГУ")
         return
     a_q, b_q = parsed
+    a_q = _expand_alias(a_q)
+    b_q = _expand_alias(b_q)
     await message.answer("🗺 Ищу точки...")
     a_opts = await _geocode_many(a_q)
     b_opts = await _geocode_many(b_q)
@@ -163,3 +165,98 @@ async def on_rtpick(message: Message) -> None:
             return
         await _send_route(message, st["ac"], st["b"][i])
         _pending.pop(message.from_id, None)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Алиасы маршрутов (порт из TG route_addon): ключ → расширенный геозапрос.
+# Файл общий с TG: /root/telegram_bot/Data/route_aliases.json
+# Формат: {"ключ": "расширенный запрос"}, ключи на "_" зарезервированы.
+# ─────────────────────────────────────────────────────────────────────────────
+_ALIASES_PATH = "/root/telegram_bot/Data/route_aliases.json"
+
+
+def _load_aliases() -> dict:
+    try:
+        with open(_ALIASES_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_aliases(data: dict) -> None:
+    with open(_ALIASES_PATH, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+def _expand_alias(query: str) -> str:
+    """Если query целиком совпадает с ключом алиаса — вернуть расширенный запрос."""
+    if not query:
+        return query
+    key = query.strip().lower()
+    aliases = _load_aliases()
+    return aliases.get(key, query)
+
+
+@bot.on.message(text=["/route_alias_add <args>", "/route_alias_add@* <args>"])
+async def cmd_route_alias_add(message: Message, args: str = "") -> None:
+    raw = (args or "").strip()
+    if "|" not in raw:
+        await message.answer(
+            "📖 Формат:\n"
+            "/route_alias_add <ключ> | <расширенный запрос>\n\n"
+            "Пример:\n"
+            "/route_alias_add бкл | Большая кольцевая линия метро Москва"
+        )
+        return
+    key, expanded = raw.split("|", 1)
+    key = key.strip().lower()
+    expanded = expanded.strip()
+    if not key or not expanded:
+        await message.answer("❌ Ключ и значение не должны быть пустыми")
+        return
+    if key.startswith("_"):
+        await message.answer("❌ Ключи на _ зарезервированы")
+        return
+    if len(key) > 100 or len(expanded) > 300:
+        await message.answer("❌ Слишком длинно (max 100/300)")
+        return
+    data = _load_aliases()
+    is_update = key in data
+    data[key] = expanded
+    _save_aliases(data)
+    action = "обновлён" if is_update else "добавлен"
+    await message.answer(f"✅ Алиас {action}:\n«{key}» → «{expanded}»")
+
+
+@bot.on.message(text=["/route_alias_del <args>", "/route_alias_del@* <args>"])
+async def cmd_route_alias_del(message: Message, args: str = "") -> None:
+    key = (args or "").strip().lower()
+    if not key:
+        await message.answer("Формат: /route_alias_del <ключ>")
+        return
+    data = _load_aliases()
+    if key not in data:
+        await message.answer(f"❌ Алиас «{key}» не найден")
+        return
+    val = data.pop(key)
+    _save_aliases(data)
+    await message.answer(f"🗑 Удалён: «{key}» (был → «{val}»)")
+
+
+@bot.on.message(text=["/route_aliases", "/route_aliases@*"])
+async def cmd_route_aliases(message: Message) -> None:
+    data = _load_aliases()
+    aliases = {k: v for k, v in data.items() if not k.startswith("_")}
+    if not aliases:
+        await message.answer("Алиасов нет")
+        return
+    lines = [f"📚 Алиасы /route ({len(aliases)}):", ""]
+    for k in sorted(aliases.keys()):
+        lines.append(f"• {k} → {aliases[k]}")
+    msg = "\n".join(lines)
+    # VK режет длинные сообщения — бьём по 4000
+    if len(msg) > 4000:
+        for i in range(0, len(msg), 4000):
+            await message.answer(msg[i:i+4000])
+    else:
+        await message.answer(msg)
