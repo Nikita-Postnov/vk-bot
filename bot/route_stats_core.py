@@ -3,7 +3,7 @@ import sqlite3
 import time
 
 _DB_PATH = "/root/telegram_bot/Data/reminders.db"
-_TTL = {"photon": 30 * 86400, "ors": 1 * 86400, "pelias": 30 * 86400}
+_TTL = {"photon": 30 * 86400, "ors": 1 * 86400, "pelias": 30 * 86400, "dadata_fwd": 30 * 86400}
 
 
 def load_stats(db_path=_DB_PATH):

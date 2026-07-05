@@ -53,11 +53,18 @@ def test_render_full():
     assert "TTL 30\u0434" in out and "TTL 1\u0434" in out
 
 
-def test_render_unknown_kind_default_ttl():
-    # dadata_fwd нет в _TTL → default 1д (как в TG)
+def test_render_dadata_now_30d():
+    # dadata_fwd теперь в _TTL (адреса стабильны) → TTL 30д
     st = {"dadata_fwd": {"count": 4, "oldest": NOW - 100, "newest": NOW - 50}}
     out = C.render_stats(st, NOW)
-    assert "dadata_fwd: 4" in out and "TTL 1\u0434" in out
+    assert "dadata_fwd: 4" in out and "TTL 30\u0434" in out
+
+
+def test_render_truly_unknown_kind_default():
+    # kind вне словаря → default 1д (fallback сохранён)
+    st = {"mystery": {"count": 1, "oldest": NOW - 100, "newest": NOW - 50}}
+    out = C.render_stats(st, NOW)
+    assert "mystery: 1" in out and "TTL 1\u0434" in out
 
 
 def test_fmt_ago():
