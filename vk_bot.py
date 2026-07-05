@@ -46,6 +46,7 @@ import bot.meet_handlers  # noqa: F401
 import bot.route_handlers  # noqa: F401
 import bot.route_history_handlers  # noqa: F401
 import bot.route_stats_handlers  # noqa: F401
+import bot.place_handlers  # noqa: F401
 import bot.qa_onec_handlers  # noqa: F401
 import bot.what_handlers  # noqa: F401
 import bot.error_handler  # noqa: F401
