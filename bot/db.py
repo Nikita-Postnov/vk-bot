@@ -120,7 +120,24 @@ class Db:
         async with self._conn.execute(sql, params) as cur:
             rowid = cur.lastrowid
         await self._conn.commit()
+        if "reminders" in sql:
+            self._wake_tg_poller()
         return int(rowid)
+
+    @staticmethod
+    def _wake_tg_poller() -> None:
+        """Напоминания ведёт TG-поллер, он спит до ближайшего срока —
+        после вставки его нужно разбудить."""
+        try:
+            import subprocess as _sp
+            from os import environ as _oe
+            _env = dict(_oe)
+            _env["LD_PRELOAD"] = ""
+            _sp.run(["curl", "-sS", "--max-time", "3", "-X", "POST",
+                     "http://127.0.0.1:9102/wake"],
+                    capture_output=True, timeout=6, env=_env)
+        except Exception:
+            pass
 
     async def _update(self, sql: str, params: tuple) -> int:
         async with self._conn.execute(sql, params) as cur:
@@ -215,47 +232,52 @@ class Db:
 
     # ── INSERT (единая БД: chat_id=vk_peer_id, source='vk') ───
 
+    # Доставка идёт в тот же топик TG, что и у напоминаний из Telegram;
+    # vk_peer_id отвечает только за дубль в VK.
+    _TG_CHAT_ID = -1003710661511
+    _TG_THREAD_ID = 837
     _INSERT_SQL = (
         "INSERT INTO reminders "
         "(chat_id, user_id, thread_id, text, kind, interval_seconds, weekday_time_hhmm, "
         "next_run_utc_ts, enabled, created_at_utc_ts, source, vk_peer_id) "
-        "VALUES (?, ?, NULL, ?, ?, ?, ?, ?, 1, ?, 'vk', ?);"
+        "VALUES (%d, 507121583, %d, ?, ?, ?, ?, ?, 1, ?, 'tg', ?);"
+        % (_TG_CHAT_ID, _TG_THREAD_ID)
     )
 
     async def add_once(self, peer_id: int, user_id: int, text: str,
                        next_run_utc_ts: int, created_at_utc_ts: int) -> int:
         return await self._insert(self._INSERT_SQL,
-            (peer_id, user_id, text, KIND_ONCE, None, None,
+            (text, KIND_ONCE, None, None,
              next_run_utc_ts, created_at_utc_ts, peer_id))
 
     async def add_every(self, peer_id: int, user_id: int, text: str,
                         interval_seconds: int, next_run_utc_ts: int, created_at_utc_ts: int) -> int:
         return await self._insert(self._INSERT_SQL,
-            (peer_id, user_id, text, KIND_EVERY, interval_seconds, None,
+            (text, KIND_EVERY, interval_seconds, None,
              next_run_utc_ts, created_at_utc_ts, peer_id))
 
     async def add_weekdays(self, peer_id: int, user_id: int, text: str,
                            weekday_time_hhmm: str, next_run_utc_ts: int, created_at_utc_ts: int) -> int:
         return await self._insert(self._INSERT_SQL,
-            (peer_id, user_id, text, KIND_WEEKDAYS, None, weekday_time_hhmm,
+            (text, KIND_WEEKDAYS, None, weekday_time_hhmm,
              next_run_utc_ts, created_at_utc_ts, peer_id))
 
     async def add_weekly(self, peer_id: int, user_id: int, text: str,
                          weekly_spec: str, next_run_utc_ts: int, created_at_utc_ts: int) -> int:
         return await self._insert(self._INSERT_SQL,
-            (peer_id, user_id, text, KIND_WEEKLY, None, weekly_spec,
+            (text, KIND_WEEKLY, None, weekly_spec,
              next_run_utc_ts, created_at_utc_ts, peer_id))
 
     async def add_monthly(self, peer_id: int, user_id: int, text: str,
                           monthly_spec: str, next_run_utc_ts: int, created_at_utc_ts: int) -> int:
         return await self._insert(self._INSERT_SQL,
-            (peer_id, user_id, text, KIND_MONTHLY, None, monthly_spec,
+            (text, KIND_MONTHLY, None, monthly_spec,
              next_run_utc_ts, created_at_utc_ts, peer_id))
 
     async def add_yearly(self, peer_id: int, user_id: int, text: str,
                          yearly_spec: str, next_run_utc_ts: int, created_at_utc_ts: int) -> int:
         return await self._insert(self._INSERT_SQL,
-            (peer_id, user_id, text, KIND_YEARLY, None, yearly_spec,
+            (text, KIND_YEARLY, None, yearly_spec,
              next_run_utc_ts, created_at_utc_ts, peer_id))
 
     async def add_multi_weekly(self, peer_id: int, user_id: int, text: str,
