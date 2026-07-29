@@ -24,18 +24,26 @@ def _read(path: Path) -> Optional[str]:
         return None
 
 
-def send_tg_message_sync(text: str, chat_id: Optional[int] = None) -> bool:
+_TG_THREAD_ID = 837  # топик «Напоминания» в группе
+
+
+def send_tg_message_sync(text: str, chat_id: Optional[int] = None,
+                         thread_id: Optional[int] = None) -> bool:
     token = _read(_TG_TOKEN_PATH)
     cid   = chat_id or (_read(_TG_CHAT_PATH) and int(_read(_TG_CHAT_PATH)))
     if not token or not cid:
         log.debug("TG cross-notify skipped: token=%s chat_id=%s", bool(token), cid)
         return False
     try:
-        params = urllib.parse.urlencode({
+        _f = {
             "chat_id":              cid,
-            "text":                 f"🔔 [VK] {text}",
+            "text":                 f"\U0001F514 [VK] {text}",
             "disable_web_page_preview": True,
-        })
+        }
+        _thr = thread_id if thread_id is not None else _TG_THREAD_ID
+        if _thr and int(cid) < 0:
+            _f["message_thread_id"] = _thr
+        params = urllib.parse.urlencode(_f)
         url = f"https://api.telegram.org/bot{token}/sendMessage?{params}"
         # Telegram API заблокирован для RU IP — идём через SOCKS5 из ALL_PROXY
         import os
