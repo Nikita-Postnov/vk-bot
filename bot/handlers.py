@@ -1415,6 +1415,9 @@ async def _save_vk_note(message, user_id: int, text: str) -> None:
         "tags": [],
         "pinned": False,
         "source": "vk_auto",
+        # notes.json общий с TG-ботом: запись без user_id ничья и
+        # выпадает из фильтров (инвариант test_notes_invariant).
+        "user_id": 507121583,
     })
     notes_path.write_text(_json.dumps(notes, ensure_ascii=False, indent=2), encoding="utf-8")
     preview = text[:60] + ("…" if len(text) > 60 else "")
