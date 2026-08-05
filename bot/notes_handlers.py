@@ -27,22 +27,30 @@ from .state import state, bot
 log = logging.getLogger(__name__)
 
 
+_OWNER_TG_ID = 507121583
+
+
 def _load(user_key: str) -> list[dict]:
+    """notes.json — ПЛОСКИЙ СПИСОК (так его читают TG-бот и дашборд).
+    Словарь {user_key: [...]} поддерживаем только на чтение, на случай
+    если файл когда-то остался в старом виде."""
     data = read_json(NOTES_PATH)
-    # Формат: {user_id: [notes]} или [notes] (старый)
     if isinstance(data, list):
         return data
-    if isinstance(data, dict) and user_key in data:
-        return data[user_key]
+    if isinstance(data, dict):
+        out = []
+        for v in data.values():
+            if isinstance(v, list):
+                out.extend(v)
+        return out
     return []
 
 
 def _save(user_key: str, notes: list[dict]) -> None:
-    data = read_json(NOTES_PATH)
-    if not isinstance(data, dict):
-        data = {}
-    data[user_key] = notes
-    write_json(NOTES_PATH, data)
+    """Пишем СПИСКОМ. Раньше писали {user_key: [...]} — после одной
+    команды /note из VK файл становился dict и TG-бот переставал
+    видеть заметки вообще."""
+    write_json(NOTES_PATH, notes)
 
 
 def _next_id(notes: list[dict]) -> int:
@@ -94,6 +102,7 @@ async def cmd_note(message: Message, args: str = "") -> None:
         "tags": tags,
         "pinned": False,
         "ts": int(_time.time()),
+        "user_id": _OWNER_TG_ID,
     })
     _save(key, notes)
     if tags:
