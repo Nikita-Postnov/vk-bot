@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import re
+import datetime as _dt
 import time as _time
 from typing import Optional
 
@@ -149,6 +150,8 @@ async def cmd_note(message: Message, args: str = "") -> None:
         "tags": tags,
         "pinned": False,
         "ts": int(_time.time()),
+        # created_at в формате TG-бота: по нему сортирует Mini App.
+        "created_at": _dt.datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
         "user_id": _OWNER_TG_ID,
     })
     _save(key, notes)
