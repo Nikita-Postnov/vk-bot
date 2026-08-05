@@ -61,8 +61,55 @@ def _find_note(notes: list[dict], nid: int) -> Optional[dict]:
     return next((n for n in notes if n.get("id") == nid), None)
 
 
+_TAG_ABBR_PATH = "/root/telegram_bot/Data/tag_abbreviations.json"
+_TAG_ABBR_FALLBACK = {"тмс": "ТМС", "1с": "1С", "скд": "СКД", "tid": "TID",
+                      "rrn": "RRN", "mid": "MID", "pos": "POS", "api": "API",
+                      "url": "URL", "sql": "SQL", "qa": "QA"}
+_tag_abbr_cache = None
+
+
+def _load_tag_abbr() -> dict:
+    """Тот же словарь, что у TG-бота (notes_storage._load_tag_abbr).
+    Файл общий, поэтому канон совпадает и DOCTOR не ругается."""
+    global _tag_abbr_cache
+    if _tag_abbr_cache is not None:
+        return _tag_abbr_cache
+    try:
+        import json as _j
+        with open(_TAG_ABBR_PATH, encoding="utf-8") as f:
+            raw = _j.load(f)
+        _tag_abbr_cache = {k.casefold(): v for k, v in raw.items()}
+    except Exception:
+        _tag_abbr_cache = dict(_TAG_ABBR_FALLBACK)
+    return _tag_abbr_cache
+
+
+def _normalize_tag(tag: str) -> str:
+    """Копия notes_storage.normalize_tag: аббревиатуры по словарю,
+    иначе первая буква заглавная, хвост как есть."""
+    t = (tag or "").lstrip("#").strip()
+    if not t:
+        return t
+    abbr = _load_tag_abbr()
+    if t.casefold() in abbr:
+        return abbr[t.casefold()]
+    return t[:1].upper() + t[1:]
+
+
+def _canon_tags(tags) -> list[str]:
+    """Копия notes_storage.dedupe_note_tags: канон + дедуп по casefold."""
+    seen, out = set(), []
+    for t in tags or []:
+        n = _normalize_tag(t)
+        key = n.casefold()
+        if key and key not in seen:
+            seen.add(key)
+            out.append(n)
+    return out
+
+
 def _extract_tags(text: str) -> list[str]:
-    return re.findall(r"#(\w+)", text)
+    return _canon_tags(re.findall(r"#(\w+)", text))
 
 
 
@@ -79,7 +126,7 @@ async def _ai_suggest_tags(text: str) -> list[str]:
         raw = await groq_complete(text[:500], system=system, max_tokens=30, temperature=0.3)
         tags = [t.strip().lower().replace("#", "").replace(" ", "_")
                 for t in raw.split(",") if t.strip()]
-        return [t for t in tags if t and len(t) <= 30][:3]
+        return _canon_tags([t for t in tags if t and len(t) <= 30][:3])
     except Exception as _e:
         log.warning("_ai_suggest_tags error: %r", _e)
         return []
