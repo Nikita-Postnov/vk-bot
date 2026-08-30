@@ -1362,15 +1362,29 @@ async def _smart_catchall(message, user_id: int, text: str) -> None:
         from groq import AsyncGroq
         client = AsyncGroq(api_key=key)
         resp = await client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+            model="openai/gpt-oss-120b",
             messages=[{"role": "user", "content": prompt}],
-            max_tokens=150, temperature=0.0,
+            max_tokens=800, temperature=0.0,
         )
-        raw = resp.choices[0].message.content.strip().strip("`")
-        if raw.startswith("json"):
-            raw = raw[4:].strip()
-        result = _json.loads(raw)
-        if result.get("type") in ("note", "reminder", "todo"):
+        raw = (resp.choices[0].message.content or "").strip()
+        import re as _re
+        # gpt-oss (reasoning) может вернуть текст+JSON или ```json обёртку — вытаскиваем последний {...}
+        _m = _re.findall(r"\{[^{}]*\}", raw, _re.S)
+        result = None
+        for _cand in reversed(_m):
+            try:
+                result = _json.loads(_cand)
+                break
+            except Exception:
+                continue
+        # запасной вариант: искать ключевые слова в тексте, если JSON не вышел
+        if result is None:
+            _low = raw.lower()
+            for _t in ("reminder", "todo", "note"):
+                if _t in _low:
+                    result = {"type": _t}
+                    break
+        if result and result.get("type") in ("note", "reminder", "todo"):
             msg_type = result["type"]
     except Exception as _e:
         _log.error("classify error: %r", _e)

@@ -13,7 +13,7 @@ from .data_files import get_groq_key
 log = logging.getLogger(__name__)
 
 _API_URL = "https://api.groq.com/openai/v1/chat/completions"
-_DEFAULT_MODEL = "llama-3.3-70b-versatile"
+_DEFAULT_MODEL = "openai/gpt-oss-120b"
 
 
 async def groq_complete(

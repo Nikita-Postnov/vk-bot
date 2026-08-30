@@ -120,7 +120,7 @@ async def cmd_chat_system(message: Message, args: str = "") -> None:
 @bot.on.message(text=["/gpt_model", "/gpt_model@*"])
 async def cmd_gpt_model(message: Message) -> None:
     await message.answer(
-        "Текущая модель: llama-3.3-70b-versatile (Groq)\n"
+        "Текущая модель: openai/gpt-oss-120b (Groq)\n"
         "Смена модели пока не поддерживается в VK-боте."
     )
 

@@ -51,7 +51,7 @@ async def _groq_decide(prompt: str, items: list[dict], action: str) -> dict | No
 ТОЛЬКО JSON, без markdown."""
 
     payload = {
-        "model": "llama-3.3-70b-versatile",
+        "model": "openai/gpt-oss-120b",
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
         "temperature": 0.0,
         "max_tokens": 200,

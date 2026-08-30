@@ -447,7 +447,7 @@ async def on_voice(message: Message) -> None:
                 from groq import AsyncGroq
                 _client = AsyncGroq(api_key=_key)
                 _resp = await _client.chat.completions.create(
-                    model="llama-3.3-70b-versatile",
+                    model="openai/gpt-oss-120b",
                     messages=[{"role": "user", "content": _prompt}],
                     max_tokens=100, temperature=0.0,
                 )

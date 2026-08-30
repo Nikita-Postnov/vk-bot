@@ -109,7 +109,7 @@ User: "Доброе утро как дела"
 ВАЖНО: возвращай ТОЛЬКО валидный JSON без markdown-обёртки."""
 
     payload = {
-        "model": "llama-3.3-70b-versatile",
+        "model": "openai/gpt-oss-120b",
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": text},
