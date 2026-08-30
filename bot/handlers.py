@@ -1332,8 +1332,6 @@ async def on_quick_text_catch(message: Message, text: str = "") -> None:
 
 
 
-@bot.on.message()
-
 async def _smart_catchall(message, user_id: int, text: str) -> None:
     """AI классификация: note/reminder/todo."""
     import logging
