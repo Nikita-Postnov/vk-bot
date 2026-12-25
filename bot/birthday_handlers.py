@@ -10,24 +10,20 @@ from datetime import datetime, date
 
 from vkbottle.bot import Message
 
-from .data_files import BIRTHDAYS_PATH, read_json, write_json
+from .data_files import BIRTHDAYS_PATH, shared_user_key
+from .flat_records import read_owned, save_owned
 from .state import state, bot
 from .models import TZ
 
 log = logging.getLogger(__name__)
 
 
-def _load_all() -> list[dict]:
-    data = read_json(BIRTHDAYS_PATH)
-    return data if isinstance(data, list) else []
+def _load_all(uid: int) -> list[dict]:
+    return read_owned(BIRTHDAYS_PATH, uid)
 
 
-def _save_all(bdays: list[dict]) -> None:
-    data = read_json(BIRTHDAYS_PATH)
-    if not isinstance(data, dict):
-        data = {}
-    data[user_key] = bdays
-    write_json(BIRTHDAYS_PATH, data)
+def _save_all(uid: int, bdays: list[dict]) -> None:
+    save_owned(BIRTHDAYS_PATH, uid, bdays)
 
 
 def _days_until(d: int, mo: int, today: date) -> int:
@@ -78,12 +74,15 @@ async def cmd_birthday_add(message: Message, args: str = "") -> None:
         await message.answer("Неверный формат даты. Пример: 25.03")
         return
     d, mo = int(m.group(1)), int(m.group(2))
-    if not (1 <= d <= 31 and 1 <= mo <= 12):
+    try:
+        date(2000, mo, d)
+    except ValueError:
         await message.answer("Неверная дата.")
         return
     birth_year = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() else None
 
-    bdays = _load_all()
+    uid = int(shared_user_key(message.from_id))
+    bdays = _load_all(uid)
     bdays.append({
         "name": name,
         "day": d,
@@ -92,9 +91,9 @@ async def cmd_birthday_add(message: Message, args: str = "") -> None:
         "reminder_text": f"🎂 День рождения: {name} — {d} {RU_MONTHS.get(mo, '')}",
         "chat_id": None,
         "thread_id": None,
-        "user_id": message.from_id,
+        "user_id": uid,
     })
-    _save_all(bdays)
+    _save_all(uid, bdays)
     await message.answer(f"🎂 День рождения добавлен: {name} — {d:02d}.{mo:02d}")
 
 
@@ -102,7 +101,8 @@ async def cmd_birthday_add(message: Message, args: str = "") -> None:
 
 @bot.on.message(text=["/birthdays", "/birthdays@*"])
 async def cmd_birthdays(message: Message) -> None:
-    bdays = _load_all()
+    uid = int(shared_user_key(message.from_id))
+    bdays = _load_all(uid)
     if not bdays:
         await message.answer("Дней рождения нет. Добавить: /birthday_add Имя 25.03")
         return
@@ -128,13 +128,14 @@ async def cmd_birthday_del(message: Message, args: str = "") -> None:
     if not q:
         await message.answer("Формат: /birthday_del Имя")
         return
-    bdays = _load_all()
+    uid = int(shared_user_key(message.from_id))
+    bdays = _load_all(uid)
     new_bdays = [b for b in bdays if q not in b.get("name", "").lower()]
     if len(new_bdays) == len(bdays):
         await message.answer(f"День рождения с именем «{args.strip()}» не найден.")
         return
     removed = len(bdays) - len(new_bdays)
-    _save_all(new_bdays)
+    _save_all(uid, new_bdays)
     await message.answer(f"🗑 Удалено: {removed} запись(ей).")
 
 
@@ -149,7 +150,8 @@ async def cmd_birthday_edit(message: Message, args: str = "") -> None:
 
 @bot.on.message(text=["/birthday_remind", "/birthday_remind@*"])
 async def cmd_birthday_remind(message: Message) -> None:
-    bdays = _load_all()
+    uid = int(shared_user_key(message.from_id))
+    bdays = _load_all(uid)
     if not bdays:
         await message.answer("Дней рождения нет.")
         return
@@ -177,11 +179,8 @@ async def cmd_birthday_remind(message: Message) -> None:
 @bot.on.message(text=["/birthday_test", "/birthday_test@*"])
 async def cmd_birthday_test(message: Message) -> None:
     from datetime import datetime, timedelta
-    from .data_files import BIRTHDAYS_PATH, read_json
-    from .models import TZ
-    bdays = read_json(BIRTHDAYS_PATH)
-    if not isinstance(bdays, list):
-        bdays = []
+    uid = int(shared_user_key(message.from_id))
+    bdays = _load_all(uid)
     now = datetime.now(tz=TZ)
     labels = {0: "🎂 Сегодня", 1: "⏰ Завтра", 2: "📅 Послезавтра",
               3: "📅 Через 3 дня", 4: "📅 Через 4 дня"}

@@ -467,16 +467,9 @@ async def on_voice(message: Message) -> None:
                 await cmd_todo_add(message, text)
             else:
                 # Сохранить как заметку
-                from .data_files import NOTES_PATH, read_json, write_json, resolve_user_key
-                import time as _t
-                import re as _re2
-                _key2 = resolve_user_key(message.from_id)
-                _data = read_json(NOTES_PATH)
-                _notes = _data if isinstance(_data, list) else _data.get(_key2, [])
-                _nid = max((n.get("id", 0) for n in _notes), default=0) + 1
-                _notes.append({"id": _nid, "text": text, "tags": _re2.findall(r"#(\w+)", text), "pinned": False, "ts": int(_t.time())})
-                if isinstance(_data, list): write_json(NOTES_PATH, _notes)
-                else: _data[_key2] = _notes; write_json(NOTES_PATH, _data)
+                from .data_files import shared_user_key
+                from .notes_handlers import create_note_record
+                _nid, _ = create_note_record(shared_user_key(message.from_id), text)
                 await message.answer(f"📝 Заметка #{_nid} (голосовое):\n{text[:60]}")
             return
 
@@ -501,26 +494,9 @@ async def on_voice(message: Message) -> None:
 
         elif cmd == "note" and rest:
             # Эмулируем /note
-            from .data_files import NOTES_PATH, read_json, write_json
-            import time as _time
-            import re
-
-            key = __import__("bot.data_files", fromlist=["resolve_user_key"]).resolve_user_key(message.from_id)
-            data = read_json(NOTES_PATH)
-            notes = data if isinstance(data, list) else data.get(key, [])
-            nid = max((n.get("id", 0) for n in notes), default=0) + 1
-            notes.append({
-                "id": nid,
-                "text": rest,
-                "tags": re.findall(r"#(\w+)", rest),
-                "pinned": False,
-                "ts": int(_time.time()),
-            })
-            if isinstance(data, list):
-                write_json(NOTES_PATH, notes)
-            else:
-                data[key] = notes
-                write_json(NOTES_PATH, data)
+            from .data_files import shared_user_key
+            from .notes_handlers import create_note_record
+            nid, _ = create_note_record(shared_user_key(message.from_id), rest)
             await message.answer(f"📝 Заметка #{nid} сохранена (голосовое).")
 
     finally:

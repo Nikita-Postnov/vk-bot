@@ -10,8 +10,9 @@ from vkbottle.bot import Message
 
 from .data_files import (
     NOTES_PATH, TODOS_PATH, BIRTHDAYS_PATH,
-    read_json, resolve_user_key,
+    read_json, shared_user_key,
 )
+from .flat_records import read_owned, read_todos
 from .format_adapter import split_message
 from .state import state, bot
 from .models import ENABLED_ACTIVE, ENABLED_PAUSED
@@ -27,13 +28,13 @@ async def _search_all(user_key: str, vk_user_id: int, query: str) -> list[tuple[
     results: list[tuple[str, str]] = []
 
     # Заметки
-    notes = read_json(NOTES_PATH).get(user_key, [])
+    notes = read_owned(NOTES_PATH, int(user_key), legacy_owner=507121583)
     for n in notes:
         if q in n.get("text", "").lower():
             results.append(("📝", f"Заметка #{n.get('id', '?')}: {n['text'][:60]}"))
 
     # Задачи
-    todos_data = read_json(TODOS_PATH).get(user_key, {})
+    todos_data = read_todos(TODOS_PATH, int(user_key))
     if isinstance(todos_data, list):
         todos_data = {"default": todos_data}
     for lname, items in todos_data.items():
@@ -43,10 +44,11 @@ async def _search_all(user_key: str, vk_user_id: int, query: str) -> list[tuple[
                 results.append(("📋", f"Задача {status} #{t.get('id', '?')}: {t['text'][:60]}"))
 
     # Дни рождения
-    bdays = read_json(BIRTHDAYS_PATH).get(user_key, [])
+    bdays = read_owned(BIRTHDAYS_PATH, int(user_key))
     for b in bdays:
         if q in b.get("name", "").lower():
-            results.append(("🎂", f"{b['name']} — {b.get('date', '?')}"))
+            date_label = b.get('date') or f"{b.get('day',0):02d}.{b.get('month',0):02d}"
+            results.append(("🎂", f"{b['name']} — {date_label}"))
 
     # Напоминания
     try:
@@ -80,7 +82,7 @@ async def cmd_search(message: Message, args: str = "") -> None:
     if not query:
         await message.answer("Формат: /search запрос")
         return
-    user_key = resolve_user_key(message.from_id)
+    user_key = shared_user_key(message.from_id)
     results = await _search_all(user_key, message.from_id, query)
     if not results:
         await message.answer(f"По запросу «{query}» ничего не найдено.")
@@ -109,7 +111,7 @@ async def cmd_search_fuzzy(message: Message, args: str = "") -> None:
         await message.answer("Формат: /search_fuzzy запрос")
         return
     
-    user_key = resolve_user_key(message.from_id)
+    user_key = shared_user_key(message.from_id)
     results = await _search_all(user_key, message.from_id, query)
     
     if not results:
