@@ -8,8 +8,9 @@ from zoneinfo import ZoneInfo
 
 from vkbottle.bot import Message
 
-from . import state
-from .data_files import NOTES_PATH as _NOTES_PATH
+from .state import state
+from .data_files import shared_user_key
+from .notes_handlers import _load as load_owned_notes, _save as save_owned_notes
 from .models import UTC, ENABLED_ACTIVE, ENABLED_DISABLED
 from .utils import now_utc_ts
 
@@ -89,11 +90,14 @@ async def cmd_smart_del(message: Message, args: str = "") -> None:
         when = datetime.fromtimestamp(r.next_run_utc_ts, tz=TZ).strftime("%d.%m %H:%M")
         items.append({"id": r.id, "text": r.text, "when": when, "kind": "reminder"})
 
+    note_key = None
+    note_snapshots = {}
     try:
-        notes = json.loads(_NOTES_PATH.read_text("utf-8"))
-        for n in notes:
+        note_key = shared_user_key(message.from_id)
+        for n in load_owned_notes(note_key):
+            note_snapshots[n["id"]] = dict(n)
             items.append({"id": f"note:{n['id']}", "text": n["text"][:80], "when": "заметка", "kind": "note"})
-    except Exception:
+    except (OSError, ValueError):
         pass
 
     if not items:
@@ -101,24 +105,27 @@ async def cmd_smart_del(message: Message, args: str = "") -> None:
         return
 
     decision = await _groq_decide(args, items, "удалить")
-    if not decision or "none" in decision:
-        await message.answer(f"Не нашёл подходящее. {decision.get('none', '') if decision else ''}")
+    if not isinstance(decision, dict) or not decision or "none" in decision:
+        await message.answer(f"Не нашёл подходящее. {decision.get('none', '') if isinstance(decision,dict) else ''}")
         return
 
     target_id = decision.get("id")
-    if not target_id:
-        await message.answer("AI не определил что удалять.")
+    if type(target_id) not in (int,str) or target_id not in {item["id"] for item in items}:
+        await message.answer("AI не определил доступную запись для удаления.")
         return
 
     if isinstance(target_id, str) and target_id.startswith("note:"):
         note_id = int(target_id.split(":")[1])
         try:
-            notes = json.loads(_NOTES_PATH.read_text("utf-8"))
-            notes = [n for n in notes if n["id"] != note_id]
-            _NOTES_PATH.write_text(json.dumps(notes, ensure_ascii=False, indent=2), "utf-8")
+            notes = load_owned_notes(note_key)
+            current = next((n for n in notes if n.get("id") == note_id), None)
+            if current is None or current != note_snapshots.get(note_id):
+                await message.answer("Заметка изменилась. Повтори команду.")
+                return
+            save_owned_notes(note_key, [n for n in notes if n.get("id") != note_id])
             await message.answer(f"🗑 Заметка #{note_id} удалена.")
-        except Exception as e:
-            await message.answer(f"Ошибка: {e}")
+        except (OSError, ValueError, RuntimeError):
+            await message.answer("Не удалось подтвердить сохранение. Проверь список.")
     else:
         try:
             await state.db.disable_by_id_for_user(message.peer_id, message.from_id, int(target_id))
@@ -148,8 +155,8 @@ async def cmd_smart_edit(message: Message, args: str = "") -> None:
         return
 
     decision = await _groq_decide(args, items, "изменить")
-    if not decision or "none" in decision:
-        await message.answer(f"Не нашёл подходящее. {decision.get('none', '') if decision else ''}")
+    if not isinstance(decision, dict) or not decision or "none" in decision:
+        await message.answer(f"Не нашёл подходящее. {decision.get('none', '') if isinstance(decision,dict) else ''}")
         return
 
     target_id = decision.get("id")

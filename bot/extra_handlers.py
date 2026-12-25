@@ -11,7 +11,8 @@ from vkbottle.bot import Message
 from .state import bot, state
 from .utils import now_utc_ts, render_rows_text, UTC, _format_interval
 from .ai_client import groq_complete
-from .data_files import NOTES_PATH, TODOS_PATH, read_json
+from .data_files import TODOS_PATH, read_json, shared_user_key
+from .notes_handlers import _load as load_owned_notes
 
 log = logging.getLogger(__name__)
 
@@ -345,12 +346,12 @@ async def cmd_stats(message: Message) -> None:
         return
     active = await state.db.list_enabled_by_peer(message.peer_id)
     paused = await state.db.list_paused_by_peer(message.peer_id)
-    notes = read_json(NOTES_PATH)
-    notes = notes if isinstance(notes, list) else []
+    notes = load_owned_notes(shared_user_key(message.from_id))
     try:
         with open(TODOS_PATH, encoding="utf-8") as f:
             todos = json.load(f)
-        todo_count = sum(len(v) for v in todos.values()) if isinstance(todos, dict) else 0
+        own = todos.get(shared_user_key(message.from_id), {}) if isinstance(todos, dict) else {}
+        todo_count = len(own) if isinstance(own, list) else sum(len(v) for v in own.values() if isinstance(v, list)) if isinstance(own, dict) else 0
     except Exception:
         todo_count = 0
     lines = [
@@ -501,8 +502,7 @@ async def cmd_note_show(message: Message, args: str = "") -> None:
     except ValueError:
         await message.answer("Формат: /note_show ID")
         return
-    notes = read_json(NOTES_PATH)
-    notes = notes if isinstance(notes, list) else []
+    notes = load_owned_notes(shared_user_key(message.from_id))
     note = next((n for n in notes if n.get("id") == note_id), None)
     if not note:
         await message.answer("Заметка не найдена.")
@@ -674,7 +674,7 @@ async def cmd_note_remind(message: Message, args: str = "") -> None:
     except ValueError:
         await message.answer("ID должен быть числом.")
         return
-    notes = read_json(NOTES_PATH)
+    notes = load_owned_notes(shared_user_key(message.from_id))
     note = next((n for n in notes if n.get("id") == note_id), None)
     if not note:
         await message.answer(f"Заметка #{note_id} не найдена.")

@@ -92,3 +92,11 @@ def resolve_user_key(vk_user_id: int) -> str:
     """Вернуть ключ для JSON-файлов: TG user_id (str) если есть маппинг, иначе VK user_id."""
     tg_id = get_tg_user_id(vk_user_id)
     return str(tg_id) if tg_id else str(vk_user_id)
+
+
+def shared_user_key(vk_user_id: int) -> str:
+    """Shared TG storage requires a verified map, never a coincidental VK ID."""
+    tg_id = get_tg_user_id(vk_user_id)
+    if type(tg_id) is not int or tg_id <= 0:
+        raise ValueError("Связь аккаунтов VK и Telegram не настроена")
+    return str(tg_id)

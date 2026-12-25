@@ -20,7 +20,8 @@ from typing import Optional
 
 from vkbottle.bot import Message
 
-from .data_files import NOTES_PATH, read_json, write_json, resolve_user_key
+from .data_files import NOTES_PATH, shared_user_key
+from .flat_records import read_owned, save_owned, allocate_note_id
 from .format_adapter import split_message
 from zoneinfo import ZoneInfo
 from .state import state, bot
@@ -32,30 +33,15 @@ _OWNER_TG_ID = 507121583
 
 
 def _load(user_key: str) -> list[dict]:
-    """notes.json — ПЛОСКИЙ СПИСОК (так его читают TG-бот и дашборд).
-    Словарь {user_key: [...]} поддерживаем только на чтение, на случай
-    если файл когда-то остался в старом виде."""
-    data = read_json(NOTES_PATH)
-    if isinstance(data, list):
-        return data
-    if isinstance(data, dict):
-        out = []
-        for v in data.values():
-            if isinstance(v, list):
-                out.extend(v)
-        return out
-    return []
+    return read_owned(NOTES_PATH, int(user_key), legacy_owner=_OWNER_TG_ID)
 
 
 def _save(user_key: str, notes: list[dict]) -> None:
-    """Пишем СПИСКОМ. Раньше писали {user_key: [...]} — после одной
-    команды /note из VK файл становился dict и TG-бот переставал
-    видеть заметки вообще."""
-    write_json(NOTES_PATH, notes)
+    save_owned(NOTES_PATH, int(user_key), notes, legacy_owner=_OWNER_TG_ID)
 
 
 def _next_id(notes: list[dict]) -> int:
-    return max((n.get("id", 0) for n in notes), default=0) + 1
+    return allocate_note_id(NOTES_PATH)
 
 
 def _find_note(notes: list[dict], nid: int) -> Optional[dict]:
@@ -134,13 +120,7 @@ async def _ai_suggest_tags(text: str) -> list[str]:
 
 # ── /note <текст> ────────────────────────────────────────
 
-@bot.on.message(text=["/note <args>", "/note@* <args>"])
-async def cmd_note(message: Message, args: str = "") -> None:
-    text = args.strip()
-    if not text:
-        await message.answer("Формат: /note Текст заметки #тег")
-        return
-    key = resolve_user_key(message.from_id)
+def create_note_record(key: str, text: str) -> tuple[int, list[str]]:
     notes = _load(key)
     nid = _next_id(notes)
     tags = _extract_tags(text)
@@ -152,9 +132,20 @@ async def cmd_note(message: Message, args: str = "") -> None:
         "ts": int(_time.time()),
         # created_at в формате TG-бота: по нему сортирует Mini App.
         "created_at": _dt.datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
-        "user_id": _OWNER_TG_ID,
+        "user_id": int(key),
     })
     _save(key, notes)
+    return nid, tags
+
+
+@bot.on.message(text=["/note <args>", "/note@* <args>"])
+async def cmd_note(message: Message, args: str = "") -> None:
+    text = args.strip()
+    if not text:
+        await message.answer("Формат: /note Текст заметки #тег")
+        return
+    key = shared_user_key(message.from_id)
+    nid, tags = create_note_record(key, text)
     if tags:
         tags_str = " ".join(f"#{t}" for t in tags)
         await message.answer(f"📝 Заметка #{nid} сохранена.\nТеги: {tags_str}")
@@ -186,7 +177,7 @@ async def cmd_note(message: Message, args: str = "") -> None:
 
 @bot.on.message(text=["/notes", "/notes@*"])
 async def cmd_notes(message: Message) -> None:
-    key = resolve_user_key(message.from_id)
+    key = shared_user_key(message.from_id)
     notes = _load(key)
     if not notes:
         await message.answer("Заметок нет. Создать: /note Текст")
@@ -211,7 +202,7 @@ async def cmd_note_find(message: Message, args: str = "") -> None:
     if not q:
         await message.answer("Формат: /note_find слово")
         return
-    key = resolve_user_key(message.from_id)
+    key = shared_user_key(message.from_id)
     notes = _load(key)
     found = [n for n in notes if q in n.get("text", "").lower()]
     if not found:
@@ -232,7 +223,7 @@ async def cmd_note_edit(message: Message, args: str = "") -> None:
         await message.answer("Формат: /note_edit 42 Новый текст")
         return
     nid, new_text = int(parts[0]), parts[1]
-    key = resolve_user_key(message.from_id)
+    key = shared_user_key(message.from_id)
     notes = _load(key)
     note = _find_note(notes, nid)
     if not note:
@@ -253,7 +244,7 @@ async def cmd_note_upgrade(message: Message, args: str = "") -> None:
         await message.answer("Формат: /note_upgrade 42 текст для добавления")
         return
     nid, extra = int(parts[0]), parts[1]
-    key = resolve_user_key(message.from_id)
+    key = shared_user_key(message.from_id)
     notes = _load(key)
     note = _find_note(notes, nid)
     if not note:
@@ -273,7 +264,7 @@ async def cmd_note_del(message: Message, args: str = "") -> None:
         await message.answer("Формат: /note_del 42")
         return
     nid = int(args.strip())
-    key = resolve_user_key(message.from_id)
+    key = shared_user_key(message.from_id)
     notes = _load(key)
     before = len(notes)
     notes = [n for n in notes if n.get("id") != nid]
@@ -292,7 +283,7 @@ async def cmd_note_pin(message: Message, args: str = "") -> None:
         await message.answer("Формат: /note_pin 42")
         return
     nid = int(args.strip())
-    key = resolve_user_key(message.from_id)
+    key = shared_user_key(message.from_id)
     notes = _load(key)
     note = _find_note(notes, nid)
     if not note:
@@ -309,7 +300,7 @@ async def cmd_note_pin(message: Message, args: str = "") -> None:
 
 @bot.on.message(text=["/note_tags", "/note_tags@*"])
 async def cmd_note_tags(message: Message) -> None:
-    key = resolve_user_key(message.from_id)
+    key = shared_user_key(message.from_id)
     notes = _load(key)
     tags: dict[str, int] = {}
     for n in notes:
@@ -332,14 +323,14 @@ async def cmd_note_archive(message: Message, args: str = "") -> None:
         await message.answer("Формат: /note_archive 42")
         return
     nid = int(args.strip())
-    key = resolve_user_key(message.from_id)
+    key = shared_user_key(message.from_id)
     notes = _load(key)
     note = _find_note(notes, nid)
     if not note:
         await message.answer(f"Заметка #{nid} не найдена.")
         return
     tz = ZoneInfo("Europe/Moscow")
-    note["archived_at"] = datetime.now(tz=tz).strftime("%Y-%m-%d %H:%M")
+    note["archived_at"] = _dt.datetime.now(tz=tz).strftime("%Y-%m-%d %H:%M")
     _save(key, notes)
     await message.answer(f"📦 Заметка #{nid} архивирована (без потери данных).")
 
@@ -352,7 +343,7 @@ async def cmd_note_restore(message: Message, args: str = "") -> None:
         await message.answer("Формат: /note_restore 42")
         return
     nid = int(args.strip())
-    key = resolve_user_key(message.from_id)
+    key = shared_user_key(message.from_id)
     notes = _load(key)
     note = _find_note(notes, nid)
     if not note:
@@ -369,7 +360,7 @@ async def cmd_note_restore(message: Message, args: str = "") -> None:
 # ── /notes_renumber ───────────────────────────────────────
 @bot.on.message(text=["/notes_renumber", "/notes_renumber@*"])
 async def cmd_notes_renumber(message: Message) -> None:
-    key = resolve_user_key(message.from_id)
+    key = shared_user_key(message.from_id)
     notes = _load(key)
     if not notes:
         await message.answer("Заметок нет.")
