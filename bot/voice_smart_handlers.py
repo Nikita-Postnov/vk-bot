@@ -94,7 +94,12 @@ async def cmd_smart_del(message: Message, args: str = "") -> None:
     note_snapshots = {}
     try:
         note_key = shared_user_key(message.from_id)
-        for n in load_owned_notes(note_key):
+        from collections import Counter
+        owned_notes = load_owned_notes(note_key)
+        counts = Counter(n.get("id") for n in owned_notes)
+        for n in owned_notes:
+            if counts[n.get("id")] != 1:
+                continue
             note_snapshots[n["id"]] = dict(n)
             items.append({"id": f"note:{n['id']}", "text": n["text"][:80], "when": "заметка", "kind": "note"})
     except (OSError, ValueError):
@@ -118,11 +123,12 @@ async def cmd_smart_del(message: Message, args: str = "") -> None:
         note_id = int(target_id.split(":")[1])
         try:
             notes = load_owned_notes(note_key)
-            current = next((n for n in notes if n.get("id") == note_id), None)
-            if current is None or current != note_snapshots.get(note_id):
+            matches = [n for n in notes if n.get("id") == note_id]
+            if len(matches) != 1 or matches[0] != note_snapshots.get(note_id):
                 await message.answer("Заметка изменилась. Повтори команду.")
                 return
-            save_owned_notes(note_key, [n for n in notes if n.get("id") != note_id])
+            notes.remove(matches[0])
+            save_owned_notes(note_key, notes)
             await message.answer(f"🗑 Заметка #{note_id} удалена.")
         except (OSError, ValueError, RuntimeError):
             await message.answer("Не удалось подтвердить сохранение. Проверь список.")

@@ -186,3 +186,65 @@ def test_todo_deadline_parser_writes_an_iso_timestamp(handlers, monkeypatch, tmp
     m=message()
     asyncio.run(T.cmd_todo_deadline(m,"1 "+goal.strftime("%Y-%m-%d %H:%M")))
     assert json.loads(path.read_text())["11"]["main"][0]["deadline_at"]==goal.isoformat()
+
+
+def test_note_renumber_must_not_change_global_identity(handlers):
+    _, N, _, p = handlers
+    rows = [{"id":87, "text":"mine", "user_id":11}, {"id":1, "text":"guest", "user_id":22}]
+    p.write_text(json.dumps(rows))
+    initial = p.read_bytes()
+    seq = p.with_name("notes_seq.txt")
+    seq.write_text("87")
+    m = message()
+    asyncio.run(N.cmd_notes_renumber(m))
+    assert p.read_bytes() == initial
+    assert seq.read_text() == "87"
+    assert "отключена" in m.answer.await_args.args[0]
+
+
+def test_note_duplicate_ids_are_not_mutated(handlers):
+    _, N, _, p = handlers
+    rows = [{"id":7, "text":"one", "user_id":11}, {"id":7, "text":"two", "user_id":11}]
+    p.write_text(json.dumps(rows))
+    initial = p.read_bytes()
+    m = message()
+    asyncio.run(N.cmd_note_upgrade(m, "7 addition"))
+    assert p.read_bytes() == initial
+    asyncio.run(N.cmd_note_del(m, "7"))
+    assert p.read_bytes() == initial
+
+
+def test_note_archive_restore_matches_telegram_contract(handlers):
+    _, N, _, p = handlers
+    rows = [{"id":7, "text":"mine", "user_id":11, "archived_at":None}]
+    p.write_text(json.dumps(rows))
+    initial = p.read_bytes()
+    m = message()
+    asyncio.run(N.cmd_note_restore(m, "7"))
+    assert p.read_bytes() == initial
+    assert "не архивирована" in m.answer.await_args.args[0]
+    asyncio.run(N.cmd_note_archive(m, "7"))
+    first = json.loads(p.read_text())[0]["archived_at"]
+    from datetime import datetime
+    assert datetime.fromisoformat(first).utcoffset() is not None
+    archived = p.read_bytes()
+    asyncio.run(N.cmd_note_archive(m, "7"))
+    assert p.read_bytes() == archived
+    asyncio.run(N.cmd_note_restore(m, "7"))
+    assert json.loads(p.read_text()) == rows
+
+
+def test_smart_delete_refuses_duplicate_note_ids(handlers, monkeypatch):
+    _, _, _, notes = handlers
+    from bot import voice_smart_handlers as smart
+    monkeypatch.setattr(smart, "_admin_check", lambda _: True)
+    monkeypatch.setattr(smart, "shared_user_key", lambda _: "11")
+    monkeypatch.setattr(smart.state, "db", SimpleNamespace(list_all_by_user=AsyncMock(return_value=[])))
+    original = [{"id":7,"user_id":11,"text":"same"}, {"id":7,"user_id":11,"text":"same"}]
+    notes.write_text(json.dumps(original))
+    initial = notes.read_bytes()
+    model = AsyncMock(return_value={"id":"note:7"})
+    monkeypatch.setattr(smart,"_groq_decide",model)
+    asyncio.run(smart.cmd_smart_del(message(),"delete note"))
+    assert notes.read_bytes() == initial
+    model.assert_not_awaited()

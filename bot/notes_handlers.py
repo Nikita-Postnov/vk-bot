@@ -45,7 +45,8 @@ def _next_id(notes: list[dict]) -> int:
 
 
 def _find_note(notes: list[dict], nid: int) -> Optional[dict]:
-    return next((n for n in notes if n.get("id") == nid), None)
+    matches = [n for n in notes if n.get("id") == nid]
+    return matches[0] if len(matches) == 1 else None
 
 
 _TAG_ABBR_PATH = "/root/telegram_bot/Data/tag_abbreviations.json"
@@ -227,7 +228,7 @@ async def cmd_note_edit(message: Message, args: str = "") -> None:
     notes = _load(key)
     note = _find_note(notes, nid)
     if not note:
-        await message.answer(f"Заметка #{nid} не найдена.")
+        await message.answer(f"Заметка #{nid} не найдена или её номер неоднозначен.")
         return
     note["text"] = new_text
     note["tags"] = _extract_tags(new_text)
@@ -248,7 +249,7 @@ async def cmd_note_upgrade(message: Message, args: str = "") -> None:
     notes = _load(key)
     note = _find_note(notes, nid)
     if not note:
-        await message.answer(f"Заметка #{nid} не найдена.")
+        await message.answer(f"Заметка #{nid} не найдена или её номер неоднозначен.")
         return
     note["text"] = (note.get("text", "") + "\n" + extra).strip()
     note["tags"] = _extract_tags(note["text"])
@@ -266,11 +267,11 @@ async def cmd_note_del(message: Message, args: str = "") -> None:
     nid = int(args.strip())
     key = shared_user_key(message.from_id)
     notes = _load(key)
-    before = len(notes)
-    notes = [n for n in notes if n.get("id") != nid]
-    if len(notes) == before:
-        await message.answer(f"Заметка #{nid} не найдена.")
+    note = _find_note(notes, nid)
+    if note is None:
+        await message.answer(f"Заметка #{nid} не найдена или её номер неоднозначен.")
         return
+    notes.remove(note)
     _save(key, notes)
     await message.answer(f"🗑 Заметка #{nid} удалена.")
 
@@ -287,7 +288,7 @@ async def cmd_note_pin(message: Message, args: str = "") -> None:
     notes = _load(key)
     note = _find_note(notes, nid)
     if not note:
-        await message.answer(f"Заметка #{nid} не найдена.")
+        await message.answer(f"Заметка #{nid} не найдена или её номер неоднозначен.")
         return
     note["pinned"] = not note.get("pinned", False)
     _save(key, notes)
@@ -327,10 +328,13 @@ async def cmd_note_archive(message: Message, args: str = "") -> None:
     notes = _load(key)
     note = _find_note(notes, nid)
     if not note:
-        await message.answer(f"Заметка #{nid} не найдена.")
+        await message.answer(f"Заметка #{nid} не найдена или её номер неоднозначен.")
+        return
+    if note.get("archived_at"):
+        await message.answer(f"Заметка #{nid} уже в архиве.")
         return
     tz = ZoneInfo("Europe/Moscow")
-    note["archived_at"] = _dt.datetime.now(tz=tz).strftime("%Y-%m-%d %H:%M")
+    note["archived_at"] = _dt.datetime.now(tz=tz).isoformat()
     _save(key, notes)
     await message.answer(f"📦 Заметка #{nid} архивирована (без потери данных).")
 
@@ -347,12 +351,12 @@ async def cmd_note_restore(message: Message, args: str = "") -> None:
     notes = _load(key)
     note = _find_note(notes, nid)
     if not note:
-        await message.answer(f"Заметка #{nid} не найдена.")
+        await message.answer(f"Заметка #{nid} не найдена или её номер неоднозначен.")
         return
-    if "archived_at" not in note:
+    if not note.get("archived_at"):
         await message.answer(f"Заметка #{nid} не архивирована.")
         return
-    del note["archived_at"]
+    note["archived_at"] = None
     _save(key, notes)
     await message.answer(f"✅ Заметка #{nid} восстановлена.")
 
@@ -360,13 +364,4 @@ async def cmd_note_restore(message: Message, args: str = "") -> None:
 # ── /notes_renumber ───────────────────────────────────────
 @bot.on.message(text=["/notes_renumber", "/notes_renumber@*"])
 async def cmd_notes_renumber(message: Message) -> None:
-    key = shared_user_key(message.from_id)
-    notes = _load(key)
-    if not notes:
-        await message.answer("Заметок нет.")
-        return
-    notes.sort(key=lambda x: x.get("id", 0))
-    for i, x in enumerate(notes, start=1):
-        x["id"] = i
-    _save(key, notes)
-    await message.answer(f"♻️ Перенумеровано: {len(notes)} заметок (1..{len(notes)}).")
+    await message.answer("Перенумерация заметок отключена: номера общие для MiniApp, Telegram и VK. Существующие номера сохраняются.")
