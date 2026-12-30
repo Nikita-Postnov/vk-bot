@@ -282,7 +282,7 @@ async def cmd_help(message: Message) -> None:
         "━━━ 📝 Заметки ━━━\n"
         "/note Идея для проекта #работа — создать\n"
         "/notes — все · /notes #работа — по тегу\n"
-        "/notes_renumber — перенумеровать заметки 1..N\n"
+        "Номера заметок постоянные и общие для приложений\n"
         "/note_show 5 · /note_find проект\n"
         "/note_edit 5 Новый текст · /note_del 5\n"
         "/note_pin 5 · /note_tags\n"
